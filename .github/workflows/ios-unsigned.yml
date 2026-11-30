@@ -8,10 +8,8 @@ name: ios-unsigned
 
 on:
   workflow_dispatch:
-  push:
-    paths:
-      - 'Jarvis/**'
-      - 'project.yml'
+  push:            # 不限路径：改 workflow 自身也要能触发（2026-11-30 踩过）
+  pull_request:
 
 jobs:
   build:
