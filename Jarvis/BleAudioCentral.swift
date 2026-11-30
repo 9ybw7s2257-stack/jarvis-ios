@@ -1,0 +1,146 @@
+import Foundation
+import Combine
+import CoreBluetooth
+
+/// 手表 ⇄ 手机 BLE 音频接收端（iOS 侧）
+///
+/// 手表当 GATT Server 广播，手机扫到就连上、订阅 TX、收块、回 ack。
+/// 协议见 docs/BLE_AUDIO_PROTOCOL.md
+///
+/// 为什么用 ack 流控：BLE notify 会丢包，音频块丢了就是一段录音静音/变调；
+/// 每块回 1 字节 ack 虽然慢一点（10~30KB/s），但 AAC 32kbps 只有 4KB/s，够用。
+final class BleAudioCentral: NSObject, ObservableObject {
+
+    static let serviceUUID = CBUUID(string: "6a4f0001-9c3e-4b1a-9f1e-2b7d5c8e0a01")
+    static let txUUID = CBUUID(string: "6a4f0002-9c3e-4b1a-9f1e-2b7d5c8e0a01")
+    static let ctrlUUID = CBUUID(string: "6a4f0003-9c3e-4b1a-9f1e-2b7d5c8e0a01")
+
+    @Published var state: String = "未启动"
+    @Published var received: Int = 0
+
+    /// 收到一个完整文件时回调：文件名、数据、是否唤醒段、时间戳
+    var onFile: ((_ name: String, _ data: Data, _ wake: Bool, _ ts: Int64) -> Void)?
+
+    private var central: CBCentralManager!
+    private var peripheral: CBPeripheral?
+    private var tx: CBCharacteristic?
+    private var ctrl: CBCharacteristic?
+
+    private var buffer = Data()
+    private var collecting = false
+    private var lastChunkIndex = -1
+    private var fileMeta: [String: Any] = [:]
+
+    override init() {
+        super.init()
+        central = CBCentralManager(delegate: self, queue: .main)
+    }
+
+    func start() {
+        if central.state == .poweredOn {
+            central.scanForPeripherals(withServices: [Self.serviceUUID], options: nil)
+            state = "扫描手表…"
+        }
+    }
+
+    private func ack() {
+        guard let p = peripheral, let c = ctrl else { return }
+        p.writeValue(Data([0x01]), for: c, type: .withoutResponse)
+    }
+
+    private func handle(packet: Data) {
+        guard packet.count > 4 else { return }
+        let idx = Int(packet[2]) << 8 | Int(packet[3])
+        let payload = packet.subdata(in: 4..<packet.count)
+
+        // 控制帧：以 { 开头且 idx==0
+        if idx == 0, let s = String(data: payload, encoding: .utf8), s.hasPrefix("{") {
+            if let d = s.data(using: .utf8),
+               let obj = try? JSONSerialization.jsonObject(with: d) as? [String: Any] {
+                fileMeta = obj
+                buffer = Data()
+                collecting = true
+                lastChunkIndex = 0
+                ack()
+                return
+            }
+        }
+        if collecting {
+            buffer.append(payload)
+            lastChunkIndex = idx
+            ack()
+            let want = (fileMeta["bytes"] as? Int) ?? -1
+            if want >= 0 && buffer.count >= want {
+                collecting = false
+                received += 1
+                let name = (fileMeta["name"] as? String) ?? "seg.wav"
+                let wake = (fileMeta["wake"] as? Bool) ?? false
+                let ts = (fileMeta["ts"] as? Int64) ?? 0
+                onFile?(name, buffer, wake, ts)
+                buffer = Data()
+            }
+        }
+    }
+}
+
+extension BleAudioCentral: CBCentralManagerDelegate {
+    func centralManagerDidUpdateState(_ central: CBCentralManager) {
+        switch central.state {
+        case .poweredOn: start()
+        case .unauthorized: state = "蓝牙权限被拒（去设置里打开）"
+        case .poweredOff: state = "蓝牙未开启"
+        default: state = "蓝牙不可用"
+        }
+    }
+
+    func centralManager(_ central: CBCentralManager, didDiscover peripheral: CBPeripheral,
+                        advertisementData: [String: Any], rssi RSSI: NSNumber) {
+        self.peripheral = peripheral
+        state = "连接手表…"
+        central.stopScan()
+        central.connect(peripheral, options: nil)
+    }
+
+    func centralManager(_ central: CBCentralManager, didConnect peripheral: CBPeripheral) {
+        state = "已连接，找服务…"
+        peripheral.delegate = self
+        peripheral.discoverServices([Self.serviceUUID])
+    }
+
+    func centralManager(_ central: CBCentralManager, didDisconnectPeripheral peripheral: CBPeripheral,
+                        error: Error?) {
+        self.peripheral = nil
+        tx = nil
+        ctrl = nil
+        state = "断开，重新扫描…"
+        start()
+    }
+}
+
+extension BleAudioCentral: CBPeripheralDelegate {
+    func peripheral(_ peripheral: CBPeripheral, didDiscoverServices error: Error?) {
+        for s in peripheral.services ?? [] where s.uuid == Self.serviceUUID {
+            peripheral.discoverCharacteristics([Self.txUUID, Self.ctrlUUID], for: s)
+        }
+    }
+
+    func peripheral(_ peripheral: CBPeripheral, didDiscoverCharacteristicsFor service: CBService,
+                    error: Error?) {
+        for c in service.characteristics ?? [] {
+            if c.uuid == Self.txUUID {
+                tx = c
+                peripheral.setNotifyValue(true, for: c)
+            } else if c.uuid == Self.ctrlUUID {
+                ctrl = c
+            }
+        }
+        state = "已订阅，等待音频"
+    }
+
+    func peripheral(_ peripheral: CBPeripheral, didUpdateValueFor characteristic: CBCharacteristic,
+                    error: Error?) {
+        if characteristic.uuid == Self.txUUID, let data = characteristic.value {
+            handle(packet: data)
+        }
+    }
+}

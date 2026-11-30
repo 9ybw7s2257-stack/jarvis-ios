@@ -1,0 +1,49 @@
+# 免费账号路线：云端编译出「未签名 ipa」，再用 Windows 上的 Sideloadly 用自己的 Apple ID 签名安装。
+#
+# 为什么这样拆：
+#   - 构建需要 macOS（GitHub 的 macos runner 免费额度够用）
+#   - 签名需要你的 Apple ID + 2FA，在 Windows 上 Sideloadly 一次点完最省事
+#   - 完全不碰付费开发者账号
+name: ios-unsigned
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'Jarvis/**'
+      - 'project.yml'
+
+jobs:
+  build:
+    runs-on: macos-14
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: 安装 XcodeGen
+        run: brew install xcodegen
+
+      - name: 生成 Xcode 工程
+        run: xcodegen generate
+
+      - name: 构建（不签名）
+        run: |
+          xcodebuild -project Jarvis.xcodeproj \
+            -scheme Jarvis \
+            -configuration Release \
+            -sdk iphoneos \
+            -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            build
+
+      - name: 打包未签名 ipa
+        run: |
+          mkdir -p Payload
+          cp -R build/Build/Products/Release-iphoneos/Jarvis.app Payload/
+          zip -qr Jarvis-unsigned.ipa Payload
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Jarvis-unsigned-ipa
+          path: Jarvis-unsigned.ipa

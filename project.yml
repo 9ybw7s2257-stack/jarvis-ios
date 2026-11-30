@@ -1,0 +1,45 @@
+name: Jarvis
+options:
+  bundleIdPrefix: com.houmingzhan
+  deploymentTarget:
+    iOS: "16.0"
+  createIntermediateGroups: true
+  generateEmptyDirectories: true
+
+settings:
+  base:
+    SWIFT_VERSION: "5.9"
+    IPHONEOS_DEPLOYMENT_TARGET: "16.0"
+    ENABLE_USER_SCRIPT_SANDBOXING: NO
+
+targets:
+  Jarvis:
+    type: application
+    platform: iOS
+    sources:
+      - path: Jarvis
+        excludes:
+          - "Info.plist"
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.houmingzhan.jarvis
+        PRODUCT_NAME: Jarvis
+        INFOPLIST_FILE: Jarvis/Info.plist
+        GENERATE_INFOPLIST_FILE: NO
+        TARGETED_DEVICE_FAMILY: "1"
+        CODE_SIGN_STYLE: Automatic
+        SWIFT_EMIT_LOC_STRINGS: YES
+    dependencies:
+      - sdk: Speech.framework
+      - sdk: CoreBluetooth.framework
+      - sdk: AVFoundation.framework
+
+schemes:
+  Jarvis:
+    build:
+      targets:
+        Jarvis: all
+    run:
+      config: Release
+    archive:
+      config: Release
