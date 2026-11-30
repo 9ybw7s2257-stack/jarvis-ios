@@ -11,7 +11,7 @@ struct SetupView: View {
         NavigationStack {
             Form {
                 Section("服务器") {
-                    TextField("http://192.168.1.49:8000", text: $server)
+                    TextField("http://你的服务器:8000", text: $server)
                         .keyboardType(.URL)
                         .textInputAutocapitalization(.never)
                         .autocorrectionDisabled()
