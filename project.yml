@@ -47,6 +47,7 @@ targets:
   JarvisWidgets:
     type: app-extension
     platform: iOS
+    deploymentTarget: "16.1"
     sources:
       - path: JarvisWidgets
         excludes:
