@@ -1,7 +1,9 @@
-# Codemagic 免费构建（私有/公开仓库都行，500 分钟/月，macOS M2，不用信用卡）
+# Codemagic 免费构建（macOS M2，500 分钟/月，不用信用卡）
 #
-# 为什么换 Codemagic：GitHub Actions 的 macOS runner 在这个账号上排队 12 小时没机器
-# （免费账号/新账号对 macOS hosted runner 没有额度）。Codemagic 走自己的 Mac 池。
+# 2026-12-01 第一版失败教训：
+#   1. `xcodebuild | tail` 把失败退出码吃掉了 → 用 set -o pipefail
+#   2. brew 装的 xcodegen 可能不在 PATH → 显式把 /opt/homebrew/bin 加进 PATH
+#   3. 没有断言产物，空 zip 也当成功 → 显式 test -d / ls -lh
 workflows:
   ios-unsigned:
     name: Jarvis iOS unsigned
@@ -12,6 +14,7 @@ workflows:
       vars:
         SCHEME: Jarvis
         PROJECT: Jarvis.xcodeproj
+        APP_PATH: build/Build/Products/Release-iphoneos/Jarvis.app
     triggering:
       events:
         - push
@@ -19,26 +22,56 @@ workflows:
         - pattern: main
           include: true
     scripts:
+      - name: 环境信息
+        script: |
+          set -euo pipefail
+          export PATH="/opt/homebrew/bin:/usr/local/bin:$PATH"
+          echo "xcodebuild: $(xcodebuild -version | tr '
+' ' ')"
+          echo "which brew: $(which brew || echo none)"
+          xcode-select -p
+
       - name: 安装 XcodeGen
         script: |
-          brew install xcodegen || brew upgrade xcodegen
+          set -euo pipefail
+          export PATH="/opt/homebrew/bin:/usr/local/bin:$PATH"
+          if ! command -v xcodegen >/dev/null 2>&1; then
+            brew install xcodegen 2>&1 | tail -20
+          fi
           xcodegen --version
+
       - name: 生成 Xcode 工程
-        script: xcodegen generate
+        script: |
+          set -euo pipefail
+          export PATH="/opt/homebrew/bin:/usr/local/bin:$PATH"
+          xcodegen generate 2>&1 | tail -30
+          ls -la
+          test -d "$PROJECT" || { echo "❌ 工程没生成"; exit 1; }
+          xcodebuild -list -project "$PROJECT"
+
       - name: 构建（不签名）
         script: |
-          set -e
-          xcodebuild -project "$PROJECT" -scheme "$SCHEME" -configuration Release \
-            -sdk iphoneos -derivedDataPath build \
+          set -euo pipefail
+          export PATH="/opt/homebrew/bin:/usr/local/bin:$PATH"
+          set -o pipefail
+          xcodebuild -project "$PROJECT" -scheme "$SCHEME" \
+            -configuration Release -sdk iphoneos -destination 'generic/platform=iOS' \
+            -derivedDataPath build \
             CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
-            build | tail -40
+            build 2>&1 | tail -60
+          test -d "$APP_PATH" || { echo "❌ 没产出 .app"; exit 1; }
+
       - name: 打包未签名 ipa
         script: |
-          set -e
+          set -euo pipefail
+          rm -rf Payload Jarvis-unsigned.ipa
           mkdir -p Payload
-          cp -R build/Build/Products/Release-iphoneos/Jarvis.app Payload/
+          cp -R "$APP_PATH" Payload/
           zip -qr Jarvis-unsigned.ipa Payload
           ls -lh Jarvis-unsigned.ipa
+          # 空壳 ipa（<100KB）说明打包有问题
+          size=$(stat -f%z Jarvis-unsigned.ipa)
+          echo "ipa bytes = $size"
+          if [ "$size" -lt 100000 ]; then echo "❌ ipa 太小，构建没成功"; exit 1; fi
     artifacts:
       - Jarvis-unsigned.ipa
-      - build/Build/Products/Release-iphoneos/Jarvis.app.dSYM
