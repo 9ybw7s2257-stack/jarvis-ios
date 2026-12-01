@@ -21,7 +21,14 @@ struct DevicesView: View {
     var body: some View {
         NavigationStack {
             List {
-                Section("蓝牙") {
+                Section {
+                    Button("重新连接") { ble.forceReconnect() }
+                } header: {
+                    Text("蓝牙")
+                } footer: {
+                    Text(linkText).foregroundStyle(linkColor)
+                }
+                Section("手表状态") {
                     HStack { Text("状态"); Spacer(); Text(linkText).foregroundStyle(linkColor) }
                     LabeledContent("设备", value: ble.watchName.isEmpty ? "—" : ble.watchName)
                     LabeledContent("电量", value: ble.watchBattery >= 0 ? "\(ble.watchBattery)%" : "—")

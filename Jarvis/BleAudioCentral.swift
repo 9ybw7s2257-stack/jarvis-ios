@@ -50,7 +50,8 @@ final class BleAudioCentral: NSObject, ObservableObject {
 
     func start() {
         if central.state == .poweredOn {
-            central.scanForPeripherals(withServices: [Self.serviceUUID], options: nil)
+            central.scanForPeripherals(withServices: [Self.serviceUUID],
+                                   options: [CBCentralManagerScanOptionAllowDuplicatesKey: true])
             state = "扫描手表…"
         }
     }
@@ -63,6 +64,25 @@ final class BleAudioCentral: NSObject, ObservableObject {
         if let d = try? JSONSerialization.data(withJSONObject: obj),
            let s = String(data: d, encoding: .utf8) {
             p.writeValue(s.data(using: .utf8)!, for: c, type: .withResponse)
+        }
+    }
+
+    /// 用户点「重新连接」：断开旧链路，重新扫描+订阅。
+    /// 为什么需要：iOS 会缓存 BLE 句柄，手表换 GATT 实例后旧句柄还在，
+    /// 表现就是"显示已连接但收不到任何数据"。
+    func forceReconnect() {
+        state = "重新连接…"
+        watchdog?.invalidate()
+        watchdog = nil
+        pollsSinceReply = 0
+        if let p = peripheral {
+            central.cancelPeripheralConnection(p)
+        }
+        peripheral = nil
+        tx = nil
+        ctrl = nil
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) { [weak self] in
+            self?.start()
         }
     }
 
