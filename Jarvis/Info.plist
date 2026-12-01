@@ -16,6 +16,17 @@
   <string>按住说话需要用麦克风录音发给你的助理</string>
   <key>NSSpeechRecognitionUsageDescription</key>
   <string>在手机上把录音转成文字（端侧识别，不上传音频）</string>
+  <key>NSSupportsLiveActivities</key><true/>
+  <key>NSCalendarsUsageDescription</key>
+  <string>读取今天的日程，帮你安排提醒</string>
+  <key>NSCalendarsFullAccessUsageDescription</key>
+  <string>读取今天的日程，帮你安排提醒</string>
+  <key>NSLocationWhenInUseUsageDescription</key>
+  <string>记录位置以便按地点提醒</string>
+  <key>NSHealthShareUsageDescription</key>
+  <string>读取步数/心率/睡眠，用于健康回顾</string>
+  <key>NSMotionUsageDescription</key>
+  <string>读取运动数据用于健康回顾</string>
   <key>NSBluetoothAlwaysUsageDescription</key>
   <string>通过蓝牙接收手表的录音</string>
   <key>NSBluetoothPeripheralUsageDescription</key>

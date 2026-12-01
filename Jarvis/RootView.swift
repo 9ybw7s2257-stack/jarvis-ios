@@ -13,6 +13,7 @@ struct RootView: View {
             ReviewView().tabItem { Label("回顾", systemImage: "text.book.closed") }
             DevicesView(ble: ble, inbox: inbox)
                 .tabItem { Label("手表", systemImage: "applewatch") }
+            DataSourcesView().tabItem { Label("数据", systemImage: "heart.text.square") }
             SettingsView().tabItem { Label("我的", systemImage: "person") }
         }
         .task {
