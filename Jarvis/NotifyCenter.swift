@@ -10,6 +10,9 @@ final class NotifyCenter: ObservableObject {
 
     private var activity: Activity<JarvisActivityAttributes>?
 
+    /// 由 RootView 注入：把手表 BLE 通道传进来
+    var watchPush: ((String, String) -> Void)?
+
     func requestAuth() async {
         let ok = (try? await UNUserNotificationCenter.current()
             .requestAuthorization(options: [.alert, .sound, .badge])) ?? false
@@ -26,6 +29,8 @@ final class NotifyCenter: ObservableObject {
         let req = UNNotificationRequest(identifier: "jarvis-\(UUID().uuidString)",
                                         content: content, trigger: trigger)
         UNUserNotificationCenter.current().add(req)
+        // 同时推给手表（手表会念出来 + 震一下）
+        watchPush?(title, body)
     }
 
     // MARK: - 灵动岛

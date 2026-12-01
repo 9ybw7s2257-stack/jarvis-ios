@@ -24,6 +24,7 @@ final class BleAudioCentral: NSObject, ObservableObject {
     @Published var lastStatusAt: Date? = nil
 
     /// 收到一个完整文件时回调：文件名、数据、是否唤醒段、时间戳
+    var api: APIClient?
     var onFile: ((_ name: String, _ data: Data, _ wake: Bool, _ ts: Int64) -> Void)?
 
     private var central: CBCentralManager!
@@ -48,6 +49,17 @@ final class BleAudioCentral: NSObject, ObservableObject {
         }
     }
 
+    /// 把手机通知推给手表（手表念出来 + 震一下）
+    func pushNotificationToWatch(title: String, body: String) {
+        guard let p = peripheral, let c = ctrl else { return }
+        let obj: [String: Any] = ["t": "notify", "title": title, "body": body]
+        // 控制帧用 JSON 字符串，手表按字节收
+        if let d = try? JSONSerialization.data(withJSONObject: obj),
+           let s = String(data: d, encoding: .utf8) {
+            p.writeValue(s.data(using: .utf8)!, for: c, type: .withResponse)
+        }
+    }
+
     /// 主动问手表要状态（电量/录音/队列）
     func requestStatus() {
         guard let p = peripheral, let c = ctrl else { return }
@@ -59,6 +71,45 @@ final class BleAudioCentral: NSObject, ObservableObject {
     var isFresh: Bool {
         guard let t = lastStatusAt else { return false }
         return Date().timeIntervalSince(t) < 15
+    }
+
+    /// 手表通过 BLE 请求联网：手机代为访问服务器，再把结果写回 CTRL
+    private func handleNetReq(_ json: String) {
+        guard let d = json.data(using: .utf8),
+              let o = try? JSONSerialization.jsonObject(with: d) as? [String: Any],
+              let id = o["id"] as? Int, let path = o["path"] as? String,
+              let p = peripheral, let c = ctrl else { return }
+        let method = (o["method"] as? String) ?? "GET"
+        var bodyObj: [String: Any]? = nil
+        if let b = o["body"] as? String, let bd = b.data(using: .utf8) {
+            bodyObj = (try? JSONSerialization.jsonObject(with: bd)) as? [String: Any]
+        }
+        var reply: [String: Any] = ["t": "netres", "id": id]
+        if let api = api {
+            Task {
+                do {
+                    let url = URL(string: api.server.trimmedTrailingSlash + path)!
+                    var req = URLRequest(url: url)
+                    req.httpMethod = method
+                    req.setValue("Bearer \(api.token)", forHTTPHeaderField: "Authorization")
+                    if let bo = bodyObj {
+                        req.setValue("application/json", forHTTPHeaderField: "Content-Type")
+                        req.httpBody = try? JSONSerialization.data(withJSONObject: bo)
+                    }
+                    let (data, resp) = try await URLSession.shared.data(for: req)
+                    let status = (resp as? HTTPURLResponse)?.statusCode ?? 0
+                    reply["status"] = status
+                    reply["body"] = String(data: data.prefix(2000), encoding: .utf8) ?? ""
+                } catch {
+                    reply["status"] = 0
+                    reply["body"] = "\(error.localizedDescription)"
+                }
+                if let out = try? JSONSerialization.data(withJSONObject: reply),
+                   let s = String(data: out, encoding: .utf8) {
+                    p.writeValue(s.data(using: .utf8)!, for: c, type: .withResponse)
+                }
+            }
+        }
     }
 
     private func applyStatus(_ s: String) {
@@ -83,6 +134,11 @@ final class BleAudioCentral: NSObject, ObservableObject {
 
         // 控制帧：以 { 开头且 idx==0
         if idx == 0, let s = String(data: payload, encoding: .utf8), s.hasPrefix("{") {
+            if s.contains("\"netreq\"") {
+                handleNetReq(s)
+                ack()
+                return
+            }
             if s.contains("\"status\"") {
                 applyStatus(s)
                 ack()
