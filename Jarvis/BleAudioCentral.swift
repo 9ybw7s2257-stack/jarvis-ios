@@ -49,6 +49,8 @@ final class BleAudioCentral: NSObject, ObservableObject {
     }
 
     private var scanFallback: DispatchWorkItem?
+    private var retryTimer: Timer?
+    private let lastPeripheralKey = "jarvis.lastPeripheralUUID"
 
     func start() {
         guard central.state == .poweredOn else { return }
@@ -67,6 +69,33 @@ final class BleAudioCentral: NSObject, ObservableObject {
         }
         scanFallback = w
         DispatchQueue.main.asyncAfter(deadline: .now() + 8, execute: w)
+        startRetryLoop()
+    }
+
+    /// 每 10 秒检查：没连上就重试（先定向，再扫描）。
+    ///
+    /// 2026-12-01 实测：用户走出去再回来，iOS 不会自己重连——必须在 App 里
+    /// 持续重试，否则永远是"连接手表…"。这是 CoreBluetooth 的行为，不是 bug。
+    private func startRetryLoop() {
+        retryTimer?.invalidate()
+        retryTimer = Timer.scheduledTimer(withTimeInterval: 10, repeats: true) { [weak self] _ in
+            guard let self else { return }
+            if self.state.contains("已连接") || self.state.contains("订阅") { return }
+            // 优先定向重连上次的设备
+            if let idStr = UserDefaults.standard.string(forKey: self.lastPeripheralKey),
+               let id = UUID(uuidString: idStr) {
+                let known = self.central.retrievePeripherals(withIdentifiers: [id])
+                if let p = known.first {
+                    self.state = "重连手表…"
+                    self.peripheral = p
+                    self.central.connect(p, options: nil)
+                    return
+                }
+            }
+            // 没记录或找不到 → 重新扫描
+            self.central.stopScan()
+            self.start()
+        }
     }
 
     /// 把手机通知推给手表（手表念出来 + 震一下）
@@ -258,6 +287,7 @@ extension BleAudioCentral: CBCentralManagerDelegate {
             return
         }
         self.peripheral = peripheral
+        UserDefaults.standard.set(peripheral.identifier.uuidString, forKey: lastPeripheralKey)
         state = "连接手表…"
         central.stopScan()
         central.connect(peripheral, options: nil)
