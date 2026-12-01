@@ -9,12 +9,16 @@ final class CalendarService: ObservableObject {
     private let store = EKEventStore()
 
     func load() async {
-        let granted = (try? await store.requestFullAccessToEvents()) ?? false
+        // requestFullAccessToEvents 是 iOS 17 API；16 用 requestAccess(to:)
+        var granted = false
+        if #available(iOS 17.0, *) {
+            granted = (try? await store.requestFullAccessToEvents()) ?? false
+        } else {
+            granted = (try? await store.requestAccess(to: .event)) ?? false
+        }
         if !granted {
-            // iOS 16 及以下用老 API
-            let ok = (try? await store.requestAccess(to: .event)) ?? false
-            await MainActor.run { self.denied = !ok }
-            if !ok { return }
+            await MainActor.run { self.denied = true }
+            return
         }
         let cal = Calendar.current
         let start = cal.startOfDay(for: Date())
