@@ -1,3 +1,4 @@
+import Combine
 import SwiftUI
 
 /// 手表页：连接状态 + 按小时分组的实时转写（句子级）
