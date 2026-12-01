@@ -22,7 +22,7 @@ struct RootView: View {
             }
             ble.start()
         }
-        .onChange(of: session.token) { _, _ in
+        .onChange(of: session.token) { _ in
             inbox.configure(api: session.api())
         }
     }
