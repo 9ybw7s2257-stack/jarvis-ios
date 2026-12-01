@@ -146,7 +146,7 @@ struct ReviewView: View {
             // 404 = 还没生成，自动生成一次再取
             _ = try? await api.post("/v1/rec/summarize", json: ["day": day], as: NoteNowResponse.self)
             review = try? await api.get("/v1/rec/review?day=\(day)", as: ReviewResponse.self)
-            error = review == nil ? "生成失败，稍后再试" : nil
+            self.error = review == nil ? "生成失败，稍后再试" : nil
         }
     }
 
