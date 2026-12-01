@@ -55,6 +55,12 @@ final class BleAudioCentral: NSObject, ObservableObject {
         p.writeValue(json.data(using: .utf8)!, for: c, type: .withResponse)
     }
 
+    /// 状态是否新鲜（15 秒内有回包）。过期说明链路可能已经断了。
+    var isFresh: Bool {
+        guard let t = lastStatusAt else { return false }
+        return Date().timeIntervalSince(t) < 15
+    }
+
     private func applyStatus(_ s: String) {
         guard let d = s.data(using: .utf8),
               let o = try? JSONSerialization.jsonObject(with: d) as? [String: Any] else { return }
@@ -139,8 +145,16 @@ extension BleAudioCentral: CBCentralManagerDelegate {
         self.peripheral = nil
         tx = nil
         ctrl = nil
-        state = "断开，重新扫描…"
-        start()
+        // 连接一断，状态立刻变成「已断开」，并且清掉手表快照，
+        // 避免界面上还挂着上一次的电量/录音状态（2026-12-01 用户要求）
+        state = "已断开"
+        watchBattery = -1
+        watchRecording = false
+        watchQueue = 0
+        lastStatusAt = nil
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { [weak self] in
+            self?.start()
+        }
     }
 }
 
@@ -161,7 +175,8 @@ extension BleAudioCentral: CBPeripheralDelegate {
                 ctrl = c
             }
         }
-        state = "已订阅，等待音频"
+        state = "已订阅"
+        requestStatus()
     }
 
     func peripheral(_ peripheral: CBPeripheral, didUpdateValueFor characteristic: CBCharacteristic,
