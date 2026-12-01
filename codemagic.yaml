@@ -1,9 +1,9 @@
 # Codemagic 免费构建（macOS M2，500 分钟/月，不用信用卡）
 #
-# 2026-12-01 第一版失败教训：
-#   1. `xcodebuild | tail` 把失败退出码吃掉了 → 用 set -o pipefail
-#   2. brew 装的 xcodegen 可能不在 PATH → 显式把 /opt/homebrew/bin 加进 PATH
-#   3. 没有断言产物，空 zip 也当成功 → 显式 test -d / ls -lh
+# 2026-12-01 两次踩坑：
+#   1. xcodebuild | tail 吞掉失败码 → 用 set -o pipefail
+#   2. 生成 YAML 时把 tr '\n' 写成真换行 → YAML 解析失败（本版已去掉该写法）
+#   3. 没有产物断言，空 zip 也当成功 → 加 test -d 和 ipa 大小校验
 workflows:
   ios-unsigned:
     name: Jarvis iOS unsigned
@@ -26,9 +26,8 @@ workflows:
         script: |
           set -euo pipefail
           export PATH="/opt/homebrew/bin:/usr/local/bin:$PATH"
-          echo "xcodebuild: $(xcodebuild -version | tr '
-' ' ')"
-          echo "which brew: $(which brew || echo none)"
+          xcodebuild -version
+          echo "brew=$(which brew || echo none)"
           xcode-select -p
 
       - name: 安装 XcodeGen
@@ -45,21 +44,16 @@ workflows:
           set -euo pipefail
           export PATH="/opt/homebrew/bin:/usr/local/bin:$PATH"
           xcodegen generate 2>&1 | tail -30
-          ls -la
-          test -d "$PROJECT" || { echo "❌ 工程没生成"; exit 1; }
+          test -d "$PROJECT" || { echo "FAIL: project not generated"; exit 1; }
           xcodebuild -list -project "$PROJECT"
 
       - name: 构建（不签名）
         script: |
           set -euo pipefail
-          export PATH="/opt/homebrew/bin:/usr/local/bin:$PATH"
           set -o pipefail
-          xcodebuild -project "$PROJECT" -scheme "$SCHEME" \
-            -configuration Release -sdk iphoneos -destination 'generic/platform=iOS' \
-            -derivedDataPath build \
-            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
-            build 2>&1 | tail -60
-          test -d "$APP_PATH" || { echo "❌ 没产出 .app"; exit 1; }
+          export PATH="/opt/homebrew/bin:/usr/local/bin:$PATH"
+          xcodebuild -project "$PROJECT" -scheme "$SCHEME" -configuration Release -sdk iphoneos -destination 'generic/platform=iOS' -derivedDataPath build CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY='' build 2>&1 | tail -60
+          test -d "$APP_PATH" || { echo "FAIL: no .app produced"; exit 1; }
 
       - name: 打包未签名 ipa
         script: |
@@ -69,9 +63,8 @@ workflows:
           cp -R "$APP_PATH" Payload/
           zip -qr Jarvis-unsigned.ipa Payload
           ls -lh Jarvis-unsigned.ipa
-          # 空壳 ipa（<100KB）说明打包有问题
           size=$(stat -f%z Jarvis-unsigned.ipa)
           echo "ipa bytes = $size"
-          if [ "$size" -lt 100000 ]; then echo "❌ ipa 太小，构建没成功"; exit 1; fi
+          if [ "$size" -lt 100000 ]; then echo "FAIL: ipa too small"; exit 1; fi
     artifacts:
       - Jarvis-unsigned.ipa
