@@ -10,6 +10,7 @@ struct RootView: View {
         TabView {
             TodayView().tabItem { Label("今天", systemImage: "sun.max") }
             ChatView().tabItem { Label("对话", systemImage: "mic") }
+            ReviewView().tabItem { Label("回顾", systemImage: "text.book.closed") }
             DevicesView(ble: ble, inbox: inbox)
                 .tabItem { Label("手表", systemImage: "applewatch") }
             SettingsView().tabItem { Label("我的", systemImage: "person") }
