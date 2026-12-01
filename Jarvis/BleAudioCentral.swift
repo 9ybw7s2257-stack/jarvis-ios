@@ -100,21 +100,24 @@ final class BleAudioCentral: NSObject, ObservableObject {
     /// 界面上就一直显示「已连接（状态超时）」。现在轮询放这儿，与界面无关。
     private func startWatchdog() {
         watchdog?.invalidate()
-        missedPolls = 0
+        pollsSinceReply = 0
         watchdog = Timer.scheduledTimer(withTimeInterval: 5, repeats: true) { [weak self] _ in
             guard let self else { return }
             guard self.state.contains("订阅") else { return }
+            // 手表每 10 秒主动推一次状态，这里只需"隔一段补问一次"避免漏包
             self.pollsSinceReply += 1
-            if self.pollsSinceReply <= 3 {
-                self.requestStatus()          // 每 5 秒问一次
+            if self.pollsSinceReply % 4 == 0 {
+                self.requestStatus()
             }
-            if self.pollsSinceReply > 3 {
-                // 连续 3 次（15 秒）没回包 → 断开重连（重新订阅 CCCD）
-                self.pollsSinceReply = 0
-                if let p = self.peripheral {
-                    self.central.cancelPeripheralConnection(p)
-                }
+            // 超过 25 秒一包都没收到 → 说明订阅已失效，直接强制重连（会重新发现+订阅）
+            if let t = self.lastStatusAt, Date().timeIntervalSince(t) < 25 {
+                return
             }
+            if self.lastStatusAt == nil && Date().timeIntervalSince(self.lastFreshAt) < 25 {
+                return
+            }
+            self.lastFreshAt = Date()
+            self.forceReconnect()
         }
     }
 
