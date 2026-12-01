@@ -3,12 +3,16 @@ import UserNotifications
 import ActivityKit
 
 /// 通知（横幅/声音）+ 灵动岛实时活动
+///
+/// 注意：ActivityKit 的 `Activity` 类型是 iOS 16.1+。
+/// 主 App 部署目标是 16.0，所以**不能在存储属性里直接写具体类型**（会编译失败），
+/// 这里用 Any? 存，所有访问都在 #available(iOS 16.1, *) 分支里强转。
 final class NotifyCenter: ObservableObject {
 
     @Published var authorized = false
     @Published var liveActive = false
 
-    private var activity: Activity<JarvisActivityAttributes>?
+    private var activityRef: Any?
 
     /// 由 RootView 注入：把手表 BLE 通道传进来
     var watchPush: ((String, String) -> Void)?
@@ -19,7 +23,7 @@ final class NotifyCenter: ObservableObject {
         await MainActor.run { self.authorized = ok }
     }
 
-    /// 定一个 N 分钟后的提醒（本地通知，不依赖服务器）
+    /// 定一个 N 秒后的提醒（本地通知，不依赖服务器）
     func schedule(after seconds: TimeInterval, title: String, body: String) {
         let content = UNMutableNotificationContent()
         content.title = title
@@ -33,29 +37,48 @@ final class NotifyCenter: ObservableObject {
         watchPush?(title, body)
     }
 
-    // MARK: - 灵动岛
+    // MARK: - 灵动岛（16.1+）
 
     func startLive() {
-        guard #available(iOS 16.1, *), ActivityAuthorizationInfo().areActivitiesEnabled else { return }
+        guard #available(iOS 16.1, *) else {
+            liveActive = false
+            return
+        }
+        guard ActivityAuthorizationInfo().areActivitiesEnabled else {
+            liveActive = false
+            return
+        }
         let attrs = JarvisActivityAttributes(startedAt: Date())
         let state = JarvisActivityAttributes.ContentState(
             sentenceCount: 0, lastSentence: "", recording: true, battery: -1)
-        activity = try? Activity.request(attributes: attrs, contentState: state)
-        liveActive = activity != nil
+        if let a = try? Activity<JarvisActivityAttributes>.request(attributes: attrs, contentState: state) {
+            activityRef = a
+            liveActive = true
+        } else {
+            liveActive = false
+        }
     }
 
     func updateLive(count: Int, last: String, recording: Bool, battery: Int) {
-        guard #available(iOS 16.1, *), let a = activity else { return }
+        guard #available(iOS 16.1, *),
+              let a = activityRef as? Activity<JarvisActivityAttributes> else { return }
         let state = JarvisActivityAttributes.ContentState(
             sentenceCount: count, lastSentence: last, recording: recording, battery: battery)
-        Task { try? await a.update(using: state) }
+        Task { await a.update(using: state) }
     }
 
     func stopLive() {
-        guard #available(iOS 16.1, *), let a = activity else { return }
+        guard #available(iOS 16.1, *),
+              let a = activityRef as? Activity<JarvisActivityAttributes> else {
+            liveActive = false
+            return
+        }
         Task {
             await a.end(dismissalPolicy: .immediate)
-            await MainActor.run { self.liveActive = false }
+            await MainActor.run {
+                self.activityRef = nil
+                self.liveActive = false
+            }
         }
     }
 }
