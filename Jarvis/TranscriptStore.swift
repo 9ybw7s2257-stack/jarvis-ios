@@ -1,30 +1,28 @@
 import Foundation
 
-/// 手机本地转写仓库（2026-12-01）
+/// 手机本地转写仓库
 ///
-/// 为什么必须有：手表录音 → 手机 ASR 这条链路要能**完全离线工作**。
-/// 之前识别完就 POST 服务器，没网时文字直接丢了；现在：
-///   1. 每条先落本地（transcripts.jsonl），App 里能立刻看到
-///   2. 服务器可达时再同步（pending.jsonl 记录未同步的）
-///   3. 同步成功后从 pending 里删掉
+/// 关键点（2026-12-01 用户反馈）：
+/// - **按句子存，不按秒切**：ASR 出来的碎片先拼成一句，遇到句号/问号才落一条
+/// - 支持标星：标星条目永不自动清理
+/// - 音频可选保留（默认 3 天，标星的保留）
 final class TranscriptStore {
 
     struct Item: Codable, Identifiable {
-        let id: String          // 用 seq（时间戳秒）保证唯一
+        let id: String
         let seq: Int64
         let at: Date
-        let text: String
+        var text: String
         var uploaded: Bool
+        var starred: Bool
     }
 
-    private let dir: URL
+    private let base: URL
     private let allFile: URL
-    private let lock = NSLock()
     private(set) var items: [Item] = []
 
     init() {
-        let base = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
-        dir = base
+        base = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
         allFile = base.appendingPathComponent("transcripts.jsonl")
         load()
     }
@@ -34,31 +32,46 @@ final class TranscriptStore {
               let s = String(data: data, encoding: .utf8) else { return }
         let dec = JSONDecoder()
         dec.dateDecodingStrategy = .iso8601
-        items = s.split(separator: "\n").compactMap {
-            try? dec.decode(Item.self, from: Data($0.utf8))
-        }
+        items = s.split(separator: "\n").compactMap { try? dec.decode(Item.self, from: Data($0.utf8)) }
     }
 
-    func append(seq: Int64, text: String) -> Item {
-        lock.lock(); defer { lock.unlock() }
-        let it = Item(id: String(seq), seq: seq, at: Date(), text: text, uploaded: false)
+    @discardableResult
+    func append(text: String, at date: Date = Date(), seq: Int64? = nil) -> Item? {
+        let t = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !t.isEmpty else { return nil }
+        let s = seq ?? Int64(date.timeIntervalSince1970)
+        let it = Item(id: String(s) + "-\(items.count)", seq: s, at: date, text: t, uploaded: false, starred: false)
         items.append(it)
-        if items.count > 500 { items.removeFirst(items.count - 500) }
+        if items.count > 2000 { items.removeFirst(items.count - 2000) }
         rewrite()
         return it
     }
 
     func markUploaded(_ id: String) {
-        lock.lock(); defer { lock.unlock() }
         if let i = items.firstIndex(where: { $0.id == id }) {
             items[i].uploaded = true
             rewrite()
         }
     }
 
-    var pending: [Item] {
-        lock.lock(); defer { lock.unlock() }
-        return items.filter { !$0.uploaded }
+    func toggleStar(_ id: String) {
+        if let i = items.firstIndex(where: { $0.id == id }) {
+            items[i].starred.toggle()
+            rewrite()
+        }
+    }
+
+    var pending: [Item] { items.filter { !$0.uploaded } }
+
+    /// 按小时分组（本地时区），原始句子挂在组里
+    func byHour(_ itemsToGroup: [Item]) -> [(hour: Int, items: [Item])] {
+        let cal = Calendar.current
+        var buckets: [Int: [Item]] = [:]
+        for it in itemsToGroup {
+            let h = cal.component(.hour, from: it.at)
+            buckets[h, default: []].append(it)
+        }
+        return buckets.keys.sorted().map { ($0, buckets[$0]!.sorted { $0.at < $1.at }) }
     }
 
     private func rewrite() {

@@ -131,9 +131,25 @@ struct ReviewView: View {
         return f.date(from: s) ?? Date()
     }
 
+    /// 服务器返回的是带时区的 ISO 时间（如 2026-12-01T04:33:00+00:00）。
+    /// 之前直接截取字符串第 11-16 位 → 显示的是 UTC 时间，比北京时间慢 8 小时。
+    /// 现在正确解析后按**本地时区**格式化。
     static func hhmm(_ iso: String?) -> String {
-        guard let iso, iso.count >= 16 else { return "" }
-        let a = Array(iso)
-        return String(a[11..<16])
+        guard let iso else { return "" }
+        let f = ISO8601DateFormatter()
+        f.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        var d = f.date(from: iso)
+        if d == nil {
+            f.formatOptions = [.withInternetDateTime]
+            d = f.date(from: iso)
+        }
+        guard let date = d else {
+            // 兜底：没有时区信息时按字符串截取
+            return iso.count >= 16 ? String(Array(iso)[11..<16]) : ""
+        }
+        let out = DateFormatter()
+        out.dateFormat = "HH:mm"
+        out.timeZone = .current
+        return out.string(from: date)
     }
 }

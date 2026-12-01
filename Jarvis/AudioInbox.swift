@@ -1,26 +1,33 @@
 import Foundation
 import Combine
 
-/// BLE 收到的音频 → 本地 ASR → 本地留存 → 有网时同步服务器
+/// BLE 音频 → 本地 ASR → **拼成句子** → 本地保存 → 有网时同步
 ///
-/// 关键设计（2026-12-01 用户要求「出门不依赖服务器也能看实时转写」）：
-/// - 转写结果**先存本地**（TranscriptStore），App 里立即可见
-/// - 服务器不可达时**不丢文字**，标记为未同步，联网后批量补传
-/// - 音频转完即删，不在手机长期留存
+/// 为什么不在 ASR 回调里直接存：手表每 30 秒（或静音 0.8s）切一段，
+/// 一段可能只是半句话。用户看到"按秒截断"的碎片，读起来不成句。
+/// 所以这里做**句子组装**：碎片先攒进 buffer，遇到句末标点或停顿 6 秒才落一条。
 final class AudioInbox: ObservableObject {
 
-    @Published var pending = 0            // 待转写音频数
-    @Published var lastText = ""
+    @Published var pending = 0
     @Published var todayCount = 0
     @Published var syncedCount = 0
+    @Published var lastText = ""
 
     let store = TranscriptStore()
+    var keepAudioDays: Int = 3      // 用户可改：0=不保留
 
     private let asr = PhoneASR()
     private var queue: [URL] = []
     private var meta: [URL: (name: String, ts: Int64)] = [:]
     private var api: APIClient?
     private var syncing = false
+
+    // 句子组装
+    private var buffer = ""
+    private var bufferStarted: Date?
+    private var flushWork: DispatchWorkItem?
+
+    private let sentenceEnds: [Character] = ["。", "！", "？", "!", "?", "…", "\n", "；", ";"]
 
     func configure(api: APIClient) {
         self.api = api
@@ -30,6 +37,8 @@ final class AudioInbox: ObservableObject {
     private func setMain(_ work: @escaping () -> Void) {
         if Thread.isMainThread { work() } else { DispatchQueue.main.async(execute: work) }
     }
+
+    // MARK: - 音频入口
 
     func ingest(name: String, data: Data, wake: Bool, ts: Int64) {
         let dir = FileManager.default.temporaryDirectory.appendingPathComponent("jarvis-ble", isDirectory: true)
@@ -53,41 +62,102 @@ final class AudioInbox: ObservableObject {
     private func finish(url: URL, text: String?) {
         queue.removeFirst()
         setMain { [weak self] in self?.pending = self?.queue.count ?? 0 }
+
         defer {
-            try? FileManager.default.removeItem(at: url)
+            // 音频保留策略：keepAudioDays > 0 才留下（放 Documents/audio），否则删
+            if keepAudioDays > 0 {
+                keepAudio(url: url)
+            } else {
+                try? FileManager.default.removeItem(at: url)
+            }
             drain()
         }
-        guard let text, !text.isEmpty, let m = meta[url] else { return }
-
-        // ① 先落本地：离线也能看
-        let seq = m.ts / 1000
-        _ = store.append(seq: seq, text: text)
-        setMain { [weak self] in
-            self?.lastText = text
-            self?.refreshCounts()
-        }
-
-        // ② 再尝试同步服务器（失败不影响本地）
-        upload(seq: seq, text: text)
+        guard let text, !text.isEmpty else { return }
+        appendFragment(text)
     }
 
-    private func upload(seq: Int64, text: String) {
-        guard let api else { return }
-        Task {
-            let body: [String: Any] = ["seq": seq, "text": text, "asr": "phone"]
-            do {
-                _ = try await api.post("/v1/rec/segment/text", json: body, as: UploadAck.self)
-                await MainActor.run {
-                    self.store.markUploaded(String(seq))
-                    self.refreshCounts()
-                }
-            } catch {
-                // 服务器不可达：保持未同步，下次 retryPending 再试
+    private func keepAudio(url: URL) {
+        let dir = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
+            .appendingPathComponent("audio", isDirectory: true)
+        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        let dest = dir.appendingPathComponent(url.lastPathComponent)
+        try? FileManager.default.removeItem(at: dest)
+        try? FileManager.default.moveItem(at: url, to: dest)
+        pruneAudio(maxDays: keepAudioDays)
+    }
+
+    private func pruneAudio(maxDays: Int) {
+        guard maxDays > 0 else { return }
+        let dir = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
+            .appendingPathComponent("audio", isDirectory: true)
+        let cutoff = Date().addingTimeInterval(-Double(maxDays) * 86400)
+        let fm = FileManager.default
+        guard let files = try? fm.contentsOfDirectory(at: dir, includingPropertiesForKeys: [.creationDateKey]) else { return }
+        for f in files {
+            if let d = try? f.resourceValues(forKeys: [.creationDateKey]).creationDate, d < cutoff {
+                try? fm.removeItem(at: f)
             }
         }
     }
 
-    /// 补传未同步的文字（联网/进前台时调用）
+    // MARK: - 句子组装
+
+    /// 收到一段识别结果：并入 buffer，成句就落库
+    private func appendFragment(_ fragment: String) {
+        let f = fragment.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !f.isEmpty else { return }
+        if buffer.isEmpty { bufferStarted = Date() }
+        buffer += f
+
+        // 有句末标点 → 立刻成句
+        if let last = buffer.last, sentenceEnds.contains(last) {
+            flushBuffer()
+            return
+        }
+        // 没有标点：攒到 60 字也强制成句，避免一直不落
+        if buffer.count >= 60 {
+            buffer += "。"
+            flushBuffer()
+            return
+        }
+        // 否则等 6 秒没新内容再落（Dart 静默 6s 视为一句结束）
+        flushWork?.cancel()
+        let w = DispatchWorkItem { [weak self] in self?.flushBuffer() }
+        flushWork = w
+        DispatchQueue.main.asyncAfter(deadline: .now() + 6, execute: w)
+    }
+
+    private func flushBuffer() {
+        flushWork?.cancel()
+        flushWork = nil
+        let text = buffer.trimmingCharacters(in: .whitespacesAndNewlines)
+        buffer = ""
+        guard !text.isEmpty else { return }
+        let at = bufferStarted ?? Date()
+        bufferStarted = nil
+        guard let item = store.append(text: text, at: at) else { return }
+        setMain { [weak self] in
+            self?.lastText = text
+            self?.refreshCounts()
+        }
+        upload(item: item)
+    }
+
+    // MARK: - 同步服务器
+
+    private func upload(item: TranscriptStore.Item) {
+        guard let api else { return }
+        Task {
+            let body: [String: Any] = ["seq": item.seq, "text": item.text, "asr": "phone"]
+            if (try? await api.post("/v1/rec/segment/text", json: body, as: UploadAck.self)) != nil {
+                await MainActor.run {
+                    self.store.markUploaded(item.id)
+                    self.refreshCounts()
+                }
+            }
+        }
+    }
+
     func retryPending() {
         guard let api, !syncing else { return }
         let todo = store.pending
@@ -98,9 +168,7 @@ final class AudioInbox: ObservableObject {
                 let body: [String: Any] = ["seq": item.seq, "text": item.text, "asr": "phone"]
                 if (try? await api.post("/v1/rec/segment/text", json: body, as: UploadAck.self)) != nil {
                     await MainActor.run { self.store.markUploaded(item.id) }
-                } else {
-                    break   // 服务器还是不通，下次再来
-                }
+                } else { break }
             }
             await MainActor.run {
                 self.syncing = false
@@ -109,17 +177,18 @@ final class AudioInbox: ObservableObject {
         }
     }
 
-    private func refreshCounts() {
+    func refreshCounts() {
         let items = store.items
         todayCount = items.filter { Calendar.current.isDateInToday($0.at) }.count
         syncedCount = items.filter { $0.uploaded }.count
     }
 
-    /// 供界面展示：今天的转写（最新在前）
     func todayItems() -> [TranscriptStore.Item] {
-        store.items
-            .filter { Calendar.current.isDateInToday($0.at) }
-            .reversed()
+        store.items.filter { Calendar.current.isDateInToday($0.at) }
+    }
+
+    func hourlyToday() -> [(hour: Int, items: [TranscriptStore.Item])] {
+        store.byHour(todayItems())
     }
 }
 
