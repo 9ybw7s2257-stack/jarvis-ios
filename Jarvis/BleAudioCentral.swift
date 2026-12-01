@@ -48,12 +48,25 @@ final class BleAudioCentral: NSObject, ObservableObject {
         central = CBCentralManager(delegate: self, queue: .main)
     }
 
+    private var scanFallback: DispatchWorkItem?
+
     func start() {
-        if central.state == .poweredOn {
-            central.scanForPeripherals(withServices: [Self.serviceUUID],
+        guard central.state == .poweredOn else { return }
+        state = "扫描手表…"
+        central.scanForPeripherals(withServices: [Self.serviceUUID],
                                    options: [CBCentralManagerScanOptionAllowDuplicatesKey: true])
-            state = "扫描手表…"
+        // 8 秒扫不到 → 换成不过滤扫描，按名字匹配（防止广播被截断）
+        scanFallback?.cancel()
+        let w = DispatchWorkItem { [weak self] in
+            guard let self else { return }
+            guard self.peripheral == nil else { return }
+            self.state = "扫描手表（广泛）…"
+            self.central.stopScan()
+            self.central.scanForPeripherals(withServices: nil,
+                                            options: [CBCentralManagerScanOptionAllowDuplicatesKey: true])
         }
+        scanFallback = w
+        DispatchQueue.main.asyncAfter(deadline: .now() + 8, execute: w)
     }
 
     /// 把手机通知推给手表（手表念出来 + 震一下）
@@ -239,6 +252,11 @@ extension BleAudioCentral: CBCentralManagerDelegate {
 
     func centralManager(_ central: CBCentralManager, didDiscover peripheral: CBPeripheral,
                         advertisementData: [String: Any], rssi RSSI: NSNumber) {
+        let nm = peripheral.name ?? (advertisementData[CBAdvertisementDataLocalNameKey] as? String) ?? ""
+        let hasSvc = (advertisementData[CBAdvertisementDataServiceUUIDsKey] as? [CBUUID])?.contains(Self.serviceUUID) ?? false
+        if !hasSvc && !nm.contains("JARVIS") && !nm.contains("S58") {
+            return
+        }
         self.peripheral = peripheral
         state = "连接手表…"
         central.stopScan()
