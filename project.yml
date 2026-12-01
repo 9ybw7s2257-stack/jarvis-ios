@@ -54,6 +54,7 @@ targets:
       - path: Jarvis/JarvisActivityAttributes.swift
     settings:
       base:
+        IPHONEOS_DEPLOYMENT_TARGET: "16.1"
         PRODUCT_BUNDLE_IDENTIFIER: com.houmingzhan.jarvis.widgets
         PRODUCT_NAME: JarvisWidgets
         INFOPLIST_FILE: JarvisWidgets/Info.plist

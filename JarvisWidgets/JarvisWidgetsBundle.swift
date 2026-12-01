@@ -3,12 +3,14 @@ import SwiftUI
 import ActivityKit
 
 @main
+@available(iOS 16.1, *)
 struct JarvisWidgetsBundle: WidgetBundle {
     var body: some Widget {
         JarvisLiveActivity()
     }
 }
 
+@available(iOS 16.1, *)
 struct JarvisLiveActivity: Widget {
     var body: some WidgetConfiguration {
         ActivityConfiguration(for: JarvisActivityAttributes.self) { context in
