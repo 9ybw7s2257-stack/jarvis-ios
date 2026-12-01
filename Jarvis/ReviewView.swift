@@ -15,6 +15,7 @@ struct ReviewView: View {
     @State private var total = 0
     @State private var loading = false
     @State private var error: String?
+    @State private var summarizing = false
 
     var body: some View {
         NavigationStack {
@@ -93,9 +94,33 @@ struct ReviewView: View {
                 }
             }
             .navigationTitle("回顾")
+            .toolbar {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button {
+                        Task { await summarizeNow() }
+                    } label: {
+                        if summarizing { ProgressView() } else { Text("立即总结") }
+                    }
+                    .disabled(summarizing)
+                }
+            }
             .refreshable { await load() }
             .task { await load() }
             .overlay { if loading { ProgressView() } }
+        }
+    }
+
+    /// 立即总结：先把最近 30 分钟压成一条小结，再重建当天日报
+    private func summarizeNow() async {
+        summarizing = true
+        defer { Task { @MainActor in summarizing = false } }
+        let api = session.api()
+        do {
+            _ = try await api.post("/v1/rec/note/now", json: ["minutes": 30], as: NoteNowResponse.self)
+            _ = try await api.post("/v1/rec/summarize", json: ["force": true], as: NoteNowResponse.self)
+            await load()
+        } catch {
+            self.error = error.localizedDescription
         }
     }
 

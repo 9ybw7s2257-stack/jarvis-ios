@@ -57,3 +57,11 @@ struct ReviewResponse: Decodable {
     let segments: Int?
     let result: ReviewResult?
 }
+
+struct NoteNowResponse: Decodable {
+    let ok: Bool?
+    let slot: String?
+    let summary: String?
+    let segments: Int?
+    let reason: String?
+}
