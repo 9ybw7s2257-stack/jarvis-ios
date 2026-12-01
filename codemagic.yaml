@@ -1,0 +1,44 @@
+# Codemagic 免费构建（私有/公开仓库都行，500 分钟/月，macOS M2，不用信用卡）
+#
+# 为什么换 Codemagic：GitHub Actions 的 macOS runner 在这个账号上排队 12 小时没机器
+# （免费账号/新账号对 macOS hosted runner 没有额度）。Codemagic 走自己的 Mac 池。
+workflows:
+  ios-unsigned:
+    name: Jarvis iOS unsigned
+    instance_type: mac_mini_m2
+    max_build_duration: 60
+    environment:
+      xcode: latest
+      vars:
+        SCHEME: Jarvis
+        PROJECT: Jarvis.xcodeproj
+    triggering:
+      events:
+        - push
+      branch_patterns:
+        - pattern: main
+          include: true
+    scripts:
+      - name: 安装 XcodeGen
+        script: |
+          brew install xcodegen || brew upgrade xcodegen
+          xcodegen --version
+      - name: 生成 Xcode 工程
+        script: xcodegen generate
+      - name: 构建（不签名）
+        script: |
+          set -e
+          xcodebuild -project "$PROJECT" -scheme "$SCHEME" -configuration Release \
+            -sdk iphoneos -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
+            build | tail -40
+      - name: 打包未签名 ipa
+        script: |
+          set -e
+          mkdir -p Payload
+          cp -R build/Build/Products/Release-iphoneos/Jarvis.app Payload/
+          zip -qr Jarvis-unsigned.ipa Payload
+          ls -lh Jarvis-unsigned.ipa
+    artifacts:
+      - Jarvis-unsigned.ipa
+      - build/Build/Products/Release-iphoneos/Jarvis.app.dSYM
