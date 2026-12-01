@@ -33,5 +33,13 @@
   <string>通过蓝牙接收手表的录音</string>
   <key>UIBackgroundModes</key>
   <array><string>bluetooth-central</string></array>
+  <key>CFBundleURLTypes</key>
+  <array>
+    <dict>
+      <key>CFBundleURLName</key><string>com.houmingzhan.jarvis</string>
+      <key>CFBundleURLSchemes</key>
+      <array><string>jarvis</string></array>
+    </dict>
+  </array>
 </dict>
 </plist>
