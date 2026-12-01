@@ -32,6 +32,10 @@ final class BleAudioCentral: NSObject, ObservableObject {
     private var tx: CBCharacteristic?
     private var ctrl: CBCharacteristic?
 
+    // 状态看门狗：订阅着但 20 秒没状态包 → 断掉重连（重新订阅 CCCD）
+    private var watchdog: Timer?
+    private var lastFreshAt = Date()
+
     private var buffer = Data()
     private var collecting = false
     private var lastChunkIndex = -1
@@ -65,6 +69,21 @@ final class BleAudioCentral: NSObject, ObservableObject {
         guard let p = peripheral, let c = ctrl else { return }
         let json = "{\"t\":\"status\"}"
         p.writeValue(json.data(using: .utf8)!, for: c, type: .withResponse)
+    }
+
+    private func startWatchdog() {
+        watchdog?.invalidate()
+        watchdog = Timer.scheduledTimer(withTimeInterval: 5, repeats: true) { [weak self] _ in
+            guard let self else { return }
+            guard self.state.contains("订阅") else { return }
+            if !self.isFresh && Date().timeIntervalSince(self.lastFreshAt) > 20 {
+                // 卡死就重连：断开后会触发 didDisconnect → 重新扫描订阅
+                self.lastFreshAt = Date()
+                if let p = self.peripheral {
+                    self.central.cancelPeripheralConnection(p)
+                }
+            }
+        }
     }
 
     /// 状态是否新鲜（15 秒内有回包）。过期说明链路可能已经断了。
@@ -233,6 +252,7 @@ extension BleAudioCentral: CBPeripheralDelegate {
         }
         state = "已订阅"
         requestStatus()
+        startWatchdog()
     }
 
     func peripheral(_ peripheral: CBPeripheral, didUpdateValueFor characteristic: CBCharacteristic,
