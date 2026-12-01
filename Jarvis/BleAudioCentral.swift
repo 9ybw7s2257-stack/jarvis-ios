@@ -35,6 +35,8 @@ final class BleAudioCentral: NSObject, ObservableObject {
     // 状态看门狗：订阅着但 20 秒没状态包 → 断掉重连（重新订阅 CCCD）
     private var watchdog: Timer?
     private var lastFreshAt = Date()
+    private var pollsSinceReply = 0
+    private var missedPolls = 0
 
     private var buffer = Data()
     private var collecting = false
@@ -71,14 +73,24 @@ final class BleAudioCentral: NSObject, ObservableObject {
         p.writeValue(json.data(using: .utf8)!, for: c, type: .withResponse)
     }
 
+    /// 订阅成功后启动内置轮询 + 看门狗。
+    ///
+    /// 2026-12-01 修：之前只在「手表」页可见时才请求状态（界面 timer 驱动），
+    /// 用户切到别的页 → 没请求 → 看门狗以为断了 → 反复断连重连，
+    /// 界面上就一直显示「已连接（状态超时）」。现在轮询放这儿，与界面无关。
     private func startWatchdog() {
         watchdog?.invalidate()
+        missedPolls = 0
         watchdog = Timer.scheduledTimer(withTimeInterval: 5, repeats: true) { [weak self] _ in
             guard let self else { return }
             guard self.state.contains("订阅") else { return }
-            if !self.isFresh && Date().timeIntervalSince(self.lastFreshAt) > 20 {
-                // 卡死就重连：断开后会触发 didDisconnect → 重新扫描订阅
-                self.lastFreshAt = Date()
+            self.pollsSinceReply += 1
+            if self.pollsSinceReply <= 3 {
+                self.requestStatus()          // 每 5 秒问一次
+            }
+            if self.pollsSinceReply > 3 {
+                // 连续 3 次（15 秒）没回包 → 断开重连（重新订阅 CCCD）
+                self.pollsSinceReply = 0
                 if let p = self.peripheral {
                     self.central.cancelPeripheralConnection(p)
                 }
@@ -132,6 +144,7 @@ final class BleAudioCentral: NSObject, ObservableObject {
     }
 
     private func applyStatus(_ s: String) {
+        pollsSinceReply = 0
         guard let d = s.data(using: .utf8),
               let o = try? JSONSerialization.jsonObject(with: d) as? [String: Any] else { return }
         watchName = (o["name"] as? String) ?? "JARVIS-表"
