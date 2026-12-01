@@ -1,4 +1,5 @@
 import Foundation
+import Combine
 
 /// 把 BLE 收到的音频落到临时文件 → 手机 ASR → 文字回传服务器。
 ///
@@ -45,6 +46,7 @@ final class AudioInbox: ObservableObject {
     private func drain() {
         guard let url = queue.first else { return }
         asr.transcribe(fileURL: url) { [weak self] text in
+            guard let self else { return }
             self.finish(url: url, text: text)
         }
     }
