@@ -17,6 +17,11 @@ final class BleAudioCentral: NSObject, ObservableObject {
 
     @Published var state: String = "未启动"
     @Published var received: Int = 0
+    @Published var watchName: String = ""
+    @Published var watchBattery: Int = -1
+    @Published var watchRecording: Bool = false
+    @Published var watchQueue: Int = 0
+    @Published var lastStatusAt: Date? = nil
 
     /// 收到一个完整文件时回调：文件名、数据、是否唤醒段、时间戳
     var onFile: ((_ name: String, _ data: Data, _ wake: Bool, _ ts: Int64) -> Void)?
@@ -43,6 +48,23 @@ final class BleAudioCentral: NSObject, ObservableObject {
         }
     }
 
+    /// 主动问手表要状态（电量/录音/队列）
+    func requestStatus() {
+        guard let p = peripheral, let c = ctrl else { return }
+        let json = "{\"t\":\"status\"}"
+        p.writeValue(json.data(using: .utf8)!, for: c, type: .withResponse)
+    }
+
+    private func applyStatus(_ s: String) {
+        guard let d = s.data(using: .utf8),
+              let o = try? JSONSerialization.jsonObject(with: d) as? [String: Any] else { return }
+        watchName = (o["name"] as? String) ?? "JARVIS-表"
+        watchBattery = (o["battery"] as? Int) ?? -1
+        watchRecording = (o["recording"] as? Bool) ?? false
+        watchQueue = (o["queue"] as? Int) ?? 0
+        lastStatusAt = Date()
+    }
+
     private func ack() {
         guard let p = peripheral, let c = ctrl else { return }
         p.writeValue(Data([0x01]), for: c, type: .withoutResponse)
@@ -55,6 +77,11 @@ final class BleAudioCentral: NSObject, ObservableObject {
 
         // 控制帧：以 { 开头且 idx==0
         if idx == 0, let s = String(data: payload, encoding: .utf8), s.hasPrefix("{") {
+            if s.contains("\"status\"") {
+                applyStatus(s)
+                ack()
+                return
+            }
             if let d = s.data(using: .utf8),
                let obj = try? JSONSerialization.jsonObject(with: d) as? [String: Any] {
                 fileMeta = obj
