@@ -91,7 +91,7 @@ struct ReviewView: View {
                                     HStack(alignment: .top, spacing: 8) {
                                         Text(ReviewView.hhmm(s.startedAt)).font(.caption2)
                                             .foregroundStyle(.secondary).frame(width: 42, alignment: .leading)
-                                        Text((s.text?.isEmpty == true) ? "（空）" : (s.text ?? "")).font(.callout)
+                                        Text(ReviewView.segText(s.text)).font(.callout)
                                     }
                                 }
                             } label: {
@@ -167,6 +167,11 @@ struct ReviewView: View {
         let a = String(format: "%02d:00", h)
         let b = String(format: "%02d:00", h + 1)
         return a + " - " + b + "（" + String(n) + " 段）"
+    }
+
+    static func segText(_ t: String?) -> String {
+        guard let t else { return "（空）" }
+        return t.isEmpty ? "（空）" : t
     }
 
     static func format(_ d: Date) -> String {

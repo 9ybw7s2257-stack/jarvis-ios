@@ -73,12 +73,16 @@ struct TodayView: View {
         .padding(.top, 4)
     }
 
+    private var recordingText: String {
+        ble.watchRecording ? "录音中" : "未在录音"
+    }
+
     private var recordingPill: some View {
         HStack(spacing: 6) {
             Circle()
                 .fill(ble.watchRecording ? Color.red : Color.gray)
                 .frame(width: 8, height: 8)
-            Text(ble.watchRecording ? "录音中" : "未在录音")
+            Text(recordingText)
                 .font(.caption).bold()
         }
         .padding(.horizontal, 10)
