@@ -95,7 +95,7 @@ struct ReviewView: View {
                                     }
                                 }
                             } label: {
-                                Text("\(g.key):00 - \(g.key + 1):00（\(g.items.count) 段）").font(.callout)
+                                Text(ReviewView.hourLabel(g.key, g.items.count)).font(.callout)
                             }
                         }
                     }
@@ -160,6 +160,13 @@ struct ReviewView: View {
         let api = session.api()
         _ = try? await api.post("/v1/rec/note/now", json: ["minutes": 30], as: NoteNowResponse.self)
         await build()
+    }
+
+    /// 复杂插值会让 Swift 类型检查超时（2026-12-02 实测），先拼好再传 Text。
+    static func hourLabel(_ h: Int, _ n: Int) -> String {
+        let a = String(format: "%02d:00", h)
+        let b = String(format: "%02d:00", h + 1)
+        return a + " - " + b + "（" + String(n) + " 段）"
     }
 
     static func format(_ d: Date) -> String {

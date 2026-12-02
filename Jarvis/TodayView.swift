@@ -157,7 +157,7 @@ struct TodayView: View {
             }
             ForEach(groups, id: \.hour) { g in
                 VStack(alignment: .leading, spacing: 6) {
-                    Text("\(g.hour):00 - \(g.hour + 1):00").font(.caption).foregroundStyle(.secondary)
+                    Text(Self.hourLabel(g.hour)).font(.caption).foregroundStyle(.secondary)
                     let note = notes.first { ($0.slot ?? "").hasPrefix(String(format: "%02d:", g.hour)) }
                     if let summary = note?.summary, !summary.isEmpty {
                         NavigationLink {
@@ -165,7 +165,7 @@ struct TodayView: View {
                         } label: {
                             VStack(alignment: .leading, spacing: 4) {
                                 Text(summary).font(.callout).lineLimit(3)
-                                Text("\(g.items.count) 句 · 点击查看原文")
+                                Text(Self.countText(g.items.count) + " 句 · 点击查看原文")
                                     .font(.caption2).foregroundStyle(.secondary)
                             }
                             .frame(maxWidth: .infinity, alignment: .leading)
@@ -176,7 +176,7 @@ struct TodayView: View {
                         .buttonStyle(.plain)
                     } else {
                         HStack {
-                            Text("\(g.items.count) 句").font(.caption)
+                            Text(Self.countText(g.items.count) + " 句").font(.caption)
                             Spacer()
                             Text("等小结").font(.caption2).foregroundStyle(.secondary)
                         }
@@ -190,6 +190,14 @@ struct TodayView: View {
     }
 
     // MARK: - 数据
+
+    static func hourLabel(_ h: Int) -> String {
+        let a = String(format: "%02d:00", h)
+        let b = String(format: "%02d:00", h + 1)
+        return a + " - " + b
+    }
+
+    static func countText(_ n: Int) -> String { String(n) }
 
     private func load() async {
         let api = session.api()
