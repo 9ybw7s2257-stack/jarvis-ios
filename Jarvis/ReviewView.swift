@@ -88,11 +88,8 @@ struct ReviewView: View {
                                 set: { v in if v { expanded.insert(g.key) } else { expanded.remove(g.key) } }
                             )) {
                                 ForEach(g.items) { s in
-                                    HStack(alignment: .top, spacing: 8) {
-                                        Text(ReviewView.hhmm(s.startedAt)).font(.caption2)
-                                            .foregroundStyle(.secondary).frame(width: 42, alignment: .leading)
-                                        Text(ReviewView.segText(s.text)).font(.callout)
-                                    }
+                                    ReviewSegmentRow(time: ReviewView.hhmm(s.startedAt),
+                                                     text: ReviewView.segText(s.text))
                                 }
                             } label: {
                                 Text(ReviewView.hourLabel(g.key, g.items.count)).font(.callout)
@@ -201,5 +198,24 @@ struct ReviewView: View {
         guard let date = d else { return iso.count >= 16 ? String(Array(iso)[11..<16]) : "" }
         let out = DateFormatter(); out.dateFormat = "HH:mm"; out.timeZone = .current
         return out.string(from: date)
+    }
+}
+
+
+/// 单独成 struct：SwiftUI 在深层嵌套里对 HStack+修饰符链做类型推断会超时
+/// （2026-12-02 连续踩了三次），拆出来推断范围就局部了。
+struct ReviewSegmentRow: View {
+    let time: String
+    let text: String
+
+    var body: some View {
+        HStack(alignment: .top, spacing: 8) {
+            Text(time)
+                .font(.caption2)
+                .foregroundStyle(.secondary)
+                .frame(width: 42, alignment: .leading)
+            Text(text)
+                .font(.callout)
+        }
     }
 }

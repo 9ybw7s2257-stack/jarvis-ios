@@ -264,3 +264,28 @@ struct SegmentDetailView: View {
         let f = DateFormatter(); f.dateFormat = "HH:mm"; return f.string(from: d)
     }
 }
+
+
+/// 同样拆成独立 struct，避免深层 ViewBuilder 类型推断超时
+struct DetailRow: View {
+    let time: String
+    let text: String
+    let starred: Bool
+    let onStar: () -> Void
+
+    var body: some View {
+        HStack(alignment: .top, spacing: 8) {
+            Text(time)
+                .font(.caption2)
+                .foregroundStyle(.secondary)
+                .frame(width: 42, alignment: .leading)
+            Text(text).font(.callout)
+            Spacer()
+            Button(action: onStar) {
+                Image(systemName: starred ? "star.fill" : "star")
+                    .foregroundStyle(starred ? Color.yellow : Color.gray)
+            }
+            .buttonStyle(.borderless)
+        }
+    }
+}
