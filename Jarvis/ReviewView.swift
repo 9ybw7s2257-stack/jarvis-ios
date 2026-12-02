@@ -1,107 +1,33 @@
 import SwiftUI
 
-/// 「回顾」页：日期切换 + 当天总结 + 半小时小结 + 原始转写（折叠）
+/// 「回顾」页：日期切换 + 当天总结 + 半小时小结 + 原始转写（点进详情）
+///
+/// 2026-12-02 重写：原来用 DisclosureGroup + 深层嵌套，
+/// Swift 编译器直接"type-check in reasonable time"超时（连报三次）。
+/// 现在全部拍平成 List + NavigationLink，子视图独立成 struct。
 struct ReviewView: View {
     @EnvironmentObject var session: Session
 
-    @State private var day: String = ReviewView.format(Date())
+    @State private var day: String = ReviewHelper.today()
     @State private var notes: [NoteItem] = []
     @State private var segments: [SegmentItem] = []
     @State private var review: ReviewResponse?
     @State private var total = 0
     @State private var loading = false
-    @State private var error: String?
-    @State private var expanded: Set<String> = []
+    @State private var errorText: String?
 
     var body: some View {
         NavigationStack {
             List {
-                Section {
-                    HStack {
-                        Button { shift(-1) } label: { Image(systemName: "chevron.left") }
-                        Spacer()
-                        DatePicker("", selection: Binding(
-                            get: { ReviewView.parse(day) },
-                            set: { day = ReviewView.format($0); Task { await load() } }
-                        ), displayedComponents: .date)
-                        .labelsHidden()
-                        Spacer()
-                        Button { shift(1) } label: { Image(systemName: "chevron.right") }
-                    }
+                dateRow
+                if let msg = errorText {
+                    Section { Text(msg).font(.footnote).foregroundStyle(.red) }
                 }
-
-                if let error { Section { Text(error).font(.footnote).foregroundStyle(.red) } }
-
-                if let summary = review?.summary, !summary.isEmpty {
-                    Section("当天总结") { Text(summary).font(.callout) }
-                } else {
-                    Section("当天总结") {
-                        Text("这一天还没有总结").font(.footnote).foregroundStyle(.secondary)
-                        Button("生成总结") { Task { await build() } }
-                    }
-                }
-
-                if let r = review?.result {
-                    if let tasks = r.tasks, !tasks.isEmpty {
-                        Section("待办") { ForEach(tasks) { Text($0.goal ?? "") } }
-                    }
-                    if let decisions = r.decisions, !decisions.isEmpty {
-                        Section("确定的事项") { ForEach(decisions, id: \.self) { Text($0) } }
-                    }
-                    if let people = r.people, !people.isEmpty {
-                        Section("提到的人") {
-                            ForEach(people) { p in
-                                VStack(alignment: .leading) {
-                                    Text(p.name ?? "")
-                                    if let t = p.topics, !t.isEmpty {
-                                        Text(t.joined(separator: "、")).font(.caption).foregroundStyle(.secondary)
-                                    }
-                                }
-                            }
-                        }
-                    }
-                    if let insights = r.insights, !insights.isEmpty {
-                        Section("洞察") { ForEach(insights, id: \.self) { Text($0) } }
-                    }
-                }
-
-                Section("半小时小结（\(notes.count) 段）") {
-                    if notes.isEmpty {
-                        Text("这一天还没有小结").foregroundStyle(.secondary)
-                    } else {
-                        ForEach(notes) { n in
-                            VStack(alignment: .leading, spacing: 4) {
-                                Text(n.slot ?? "").font(.caption).foregroundStyle(.secondary)
-                                Text(n.summary ?? "")
-                            }
-                        }
-                    }
-                }
-
-                Section("原始转写（\(total) 段，点击展开）") {
-                    if segments.isEmpty {
-                        Text("没有转写").foregroundStyle(.secondary)
-                    } else {
-                        ForEach(hourGroups, id: \.key) { g in
-                            DisclosureGroup(isExpanded: Binding(
-                                get: { expanded.contains(g.key) },
-                                set: { v in if v { expanded.insert(g.key) } else { expanded.remove(g.key) } }
-                            )) {
-                                ForEach(g.items) { s in
-                                    ReviewSegmentRow(time: ReviewView.hhmm(s.startedAt),
-                                                     text: ReviewView.segText(s.text))
-                                }
-                            } label: {
-                                Text(ReviewView.hourLabel(g.key, g.items.count)).font(.callout)
-                            }
-                        }
-                    }
-                }
-
-                Section {
-                    Button("立即总结最近 30 分钟") { Task { await summarizeNow() } }
-                    Button("重新生成当天总结") { Task { await build() } }
-                }
+                summarySection
+                analysisSection
+                notesSection
+                rawSection
+                actionSection
             }
             .navigationTitle("回顾")
             .refreshable { await load() }
@@ -110,101 +36,220 @@ struct ReviewView: View {
         }
     }
 
-    private var hourGroups: [(key: Int, items: [SegmentItem])] {
-        var buckets: [Int: [SegmentItem]] = [:]
-        for s in segments {
-            guard let h = ReviewView.hour(s.startedAt) else { continue }
-            buckets[h, default: []].append(s)
+    // MARK: - 日期
+
+    private var dateRow: some View {
+        Section {
+            HStack {
+                Button { shift(-1) } label: { Image(systemName: "chevron.left") }
+                Spacer()
+                DatePicker("", selection: Binding(
+                    get: { ReviewHelper.parse(day) },
+                    set: { newValue in
+                        day = ReviewHelper.format(newValue)
+                        Task { await load() }
+                    }
+                ), displayedComponents: .date)
+                .labelsHidden()
+                Spacer()
+                Button { shift(1) } label: { Image(systemName: "chevron.right") }
+            }
         }
-        return buckets.keys.sorted().map { ($0, buckets[$0]!) }
     }
 
-    private func shift(_ d: Int) {
-        let base = ReviewView.parse(day)
-        if let n = Calendar.current.date(byAdding: .day, value: d, to: base) {
-            day = ReviewView.format(n)
-            Task { await load() }
+    // MARK: - 总结
+
+    private var summarySection: some View {
+        Section("当天总结") {
+            if let text = review?.summary, text.isEmpty == false {
+                Text(text).font(.callout)
+            } else {
+                Text("这一天还没有总结").font(.footnote).foregroundStyle(.secondary)
+                Button("生成总结") { Task { await build() } }
+            }
         }
+    }
+
+    @ViewBuilder
+    private var analysisSection: some View {
+        if let result = review?.result {
+            if let tasks = result.tasks, tasks.isEmpty == false {
+                Section("待办") {
+                    ForEach(tasks) { task in
+                        Text(task.goal ?? "")
+                    }
+                }
+            }
+            if let decisions = result.decisions, decisions.isEmpty == false {
+                Section("确定的事项") {
+                    ForEach(decisions, id: \.self) { item in
+                        Text(item)
+                    }
+                }
+            }
+            if let people = result.people, people.isEmpty == false {
+                Section("提到的人") {
+                    ForEach(people) { person in
+                        PersonRow(name: person.name ?? "", topics: (person.topics ?? []).joined(separator: "、"))
+                    }
+                }
+            }
+            if let insights = result.insights, insights.isEmpty == false {
+                Section("洞察") {
+                    ForEach(insights, id: \.self) { item in
+                        Text(item)
+                    }
+                }
+            }
+        }
+    }
+
+    // MARK: - 半小时小结
+
+    private var notesSection: some View {
+        Section("半小时小结") {
+            if notes.isEmpty {
+                Text("这一天还没有小结").font(.footnote).foregroundStyle(.secondary)
+            } else {
+                ForEach(notes) { note in
+                    NoteRow(slot: note.slot ?? "", summary: note.summary ?? "")
+                }
+            }
+        }
+    }
+
+    // MARK: - 原始转写
+
+    private var rawSection: some View {
+        Section("原始转写") {
+            if segments.isEmpty {
+                Text("没有转写").font(.footnote).foregroundStyle(.secondary)
+            } else {
+                ForEach(hourGroups, id: \.key) { group in
+                    NavigationLink {
+                        HourSegmentsView(hour: group.key, items: group.items)
+                    } label: {
+                        Text(ReviewHelper.hourLabel(group.key, group.items.count))
+                    }
+                }
+            }
+        }
+    }
+
+    private var actionSection: some View {
+        Section {
+            Button("立即总结最近 30 分钟") { Task { await summarizeNow() } }
+            Button("重新生成当天总结") { Task { await build() } }
+        }
+    }
+
+    // MARK: - 数据
+
+    private var hourGroups: [HourGroup] {
+        var buckets: [Int: [SegmentItem]] = [:]
+        for seg in segments {
+            guard let hour = ReviewHelper.hour(seg.startedAt) else { continue }
+            buckets[hour, default: []].append(seg)
+        }
+        return buckets.keys.sorted().map { HourGroup(key: $0, items: buckets[$0] ?? []) }
+    }
+
+    private func shift(_ delta: Int) {
+        let base = ReviewHelper.parse(day)
+        guard let next = Calendar.current.date(byAdding: .day, value: delta, to: base) else { return }
+        day = ReviewHelper.format(next)
+        Task { await load() }
     }
 
     private func load() async {
         loading = true
         defer { Task { @MainActor in loading = false } }
         let api = session.api()
-        notes = ((try? await api.get("/v1/rec/notes?day=\(day)", as: NotesResponse.self))?.notes) ?? []
-        let seg = try? await api.get("/v1/rec/segments?day=\(day)&limit=500", as: SegmentsResponse.self)
-        segments = seg?.segments ?? []
-        total = seg?.total ?? segments.count
 
-        do {
-            review = try await api.get("/v1/rec/review?day=\(day)", as: ReviewResponse.self)
-            error = nil
-        } catch {
-            // 404 = 还没生成，自动生成一次再取
+        let notesResp = try? await api.get("/v1/rec/notes?day=\(day)", as: NotesResponse.self)
+        notes = notesResp?.notes ?? []
+
+        let segResp = try? await api.get("/v1/rec/segments?day=\(day)&limit=500", as: SegmentsResponse.self)
+        segments = segResp?.segments ?? []
+        total = segResp?.total ?? segments.count
+
+        let got = try? await api.get("/v1/rec/review?day=\(day)", as: ReviewResponse.self)
+        if let got {
+            review = got
+            errorText = nil
+        } else {
             _ = try? await api.post("/v1/rec/summarize", json: ["day": day], as: NoteNowResponse.self)
-            review = try? await api.get("/v1/rec/review?day=\(day)", as: ReviewResponse.self)
-            self.error = review == nil ? "生成失败，稍后再试" : nil
+            let retry = try? await api.get("/v1/rec/review?day=\(day)", as: ReviewResponse.self)
+            review = retry
+            errorText = retry == nil ? "生成失败，稍后再试" : nil
         }
     }
 
     private func build() async {
-        let api = session.api()
-        _ = try? await api.post("/v1/rec/summarize", json: ["day": day, "force": true], as: NoteNowResponse.self)
+        _ = try? await session.api().post("/v1/rec/summarize",
+                                          json: ["day": day, "force": true],
+                                          as: NoteNowResponse.self)
         await load()
     }
 
     private func summarizeNow() async {
-        let api = session.api()
-        _ = try? await api.post("/v1/rec/note/now", json: ["minutes": 30], as: NoteNowResponse.self)
+        _ = try? await session.api().post("/v1/rec/note/now",
+                                          json: ["minutes": 30],
+                                          as: NoteNowResponse.self)
         await build()
-    }
-
-    /// 复杂插值会让 Swift 类型检查超时（2026-12-02 实测），先拼好再传 Text。
-    static func hourLabel(_ h: Int, _ n: Int) -> String {
-        let a = String(format: "%02d:00", h)
-        let b = String(format: "%02d:00", h + 1)
-        return a + " - " + b + "（" + String(n) + " 段）"
-    }
-
-    static func segText(_ t: String?) -> String {
-        guard let t else { return "（空）" }
-        return t.isEmpty ? "（空）" : t
-    }
-
-    static func format(_ d: Date) -> String {
-        let f = DateFormatter(); f.dateFormat = "yyyy-MM-dd"; return f.string(from: d)
-    }
-
-    static func parse(_ s: String) -> Date {
-        let f = DateFormatter(); f.dateFormat = "yyyy-MM-dd"; return f.date(from: s) ?? Date()
-    }
-
-    static func hour(_ iso: String?) -> Int? {
-        guard let iso else { return nil }
-        let f = ISO8601DateFormatter()
-        f.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
-        var d = f.date(from: iso)
-        if d == nil { f.formatOptions = [.withInternetDateTime]; d = f.date(from: iso) }
-        guard let date = d else { return nil }
-        return Calendar.current.component(.hour, from: date)
-    }
-
-    static func hhmm(_ iso: String?) -> String {
-        guard let iso else { return "" }
-        let f = ISO8601DateFormatter()
-        f.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
-        var d = f.date(from: iso)
-        if d == nil { f.formatOptions = [.withInternetDateTime]; d = f.date(from: iso) }
-        guard let date = d else { return iso.count >= 16 ? String(Array(iso)[11..<16]) : "" }
-        let out = DateFormatter(); out.dateFormat = "HH:mm"; out.timeZone = .current
-        return out.string(from: date)
     }
 }
 
+// MARK: - 子视图（独立 struct，避免深层类型推断）
 
-/// 单独成 struct：SwiftUI 在深层嵌套里对 HStack+修饰符链做类型推断会超时
-/// （2026-12-02 连续踩了三次），拆出来推断范围就局部了。
-struct ReviewSegmentRow: View {
+struct HourGroup {
+    let key: Int
+    let items: [SegmentItem]
+}
+
+struct PersonRow: View {
+    let name: String
+    let topics: String
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(name)
+            if topics.isEmpty == false {
+                Text(topics).font(.caption).foregroundStyle(.secondary)
+            }
+        }
+    }
+}
+
+struct NoteRow: View {
+    let slot: String
+    let summary: String
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(slot).font(.caption).foregroundStyle(.secondary)
+            Text(summary)
+        }
+    }
+}
+
+/// 某一小时的原文（点进来才显示）
+struct HourSegmentsView: View {
+    let hour: Int
+    let items: [SegmentItem]
+
+    var body: some View {
+        List {
+            ForEach(items) { seg in
+                SegRow(time: ReviewHelper.hhmm(seg.startedAt),
+                       text: ReviewHelper.segText(seg.text))
+            }
+        }
+        .navigationTitle(ReviewHelper.hourOnly(hour))
+    }
+}
+
+struct SegRow: View {
     let time: String
     let text: String
 
@@ -214,8 +259,62 @@ struct ReviewSegmentRow: View {
                 .font(.caption2)
                 .foregroundStyle(.secondary)
                 .frame(width: 42, alignment: .leading)
-            Text(text)
-                .font(.callout)
+            Text(text).font(.callout)
         }
+    }
+}
+
+// MARK: - 工具
+
+enum ReviewHelper {
+    static func today() -> String { format(Date()) }
+
+    static func format(_ date: Date) -> String {
+        let f = DateFormatter()
+        f.dateFormat = "yyyy-MM-dd"
+        return f.string(from: date)
+    }
+
+    static func parse(_ text: String) -> Date {
+        let f = DateFormatter()
+        f.dateFormat = "yyyy-MM-dd"
+        return f.date(from: text) ?? Date()
+    }
+
+    static func hour(_ iso: String?) -> Int? {
+        guard let date = parseISO(iso) else { return nil }
+        return Calendar.current.component(.hour, from: date)
+    }
+
+    static func hourOnly(_ hour: Int) -> String {
+        String(format: "%02d:00", hour)
+    }
+
+    static func hourLabel(_ hour: Int, _ count: Int) -> String {
+        let start = String(format: "%02d:00", hour)
+        let end = String(format: "%02d:00", hour + 1)
+        return start + " - " + end + "（" + String(count) + " 段）"
+    }
+
+    static func hhmm(_ iso: String?) -> String {
+        guard let date = parseISO(iso) else { return "" }
+        let f = DateFormatter()
+        f.dateFormat = "HH:mm"
+        f.timeZone = .current
+        return f.string(from: date)
+    }
+
+    static func segText(_ text: String?) -> String {
+        guard let text else { return "（空）" }
+        return text.isEmpty ? "（空）" : text
+    }
+
+    private static func parseISO(_ iso: String?) -> Date? {
+        guard let iso else { return nil }
+        let f = ISO8601DateFormatter()
+        f.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        if let d = f.date(from: iso) { return d }
+        f.formatOptions = [.withInternetDateTime]
+        return f.date(from: iso)
     }
 }
