@@ -258,7 +258,10 @@ struct TodayView: View {
                                       summary: note?.summary ?? "",
                                       inbox: inbox)
                 } label: {
-                    TimeSlotCard(hour: g.hour, items: g.items, todoCount: todoCount(for: g.hour))
+                    TimeSlotCard(hour: g.hour,
+                                  items: g.items,
+                                  todoCount: todoCount(for: g.hour),
+                                  isMeeting: note?.kind == "meeting")
                 }
                 .buttonStyle(.plain)
             }

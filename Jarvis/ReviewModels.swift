@@ -4,6 +4,7 @@ struct NoteItem: Decodable, Identifiable {
     let slot: String?
     let summary: String?
     let segments: Int?
+    let kind: String?
     var id: String { slot ?? UUID().uuidString }
 }
 

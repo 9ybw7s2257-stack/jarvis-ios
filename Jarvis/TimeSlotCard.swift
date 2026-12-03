@@ -6,6 +6,7 @@ struct TimeSlotCard: View {
     let hour: Int
     let items: [TranscriptStore.Item]
     let todoCount: Int
+    var isMeeting: Bool = false
 
     private var rangeText: String {
         String(format: "%02d:00 - %02d:00", hour, hour + 1)
@@ -24,6 +25,12 @@ struct TimeSlotCard: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack {
+                if isMeeting {
+                    Text("会议").font(.caption2).bold()
+                        .padding(.horizontal, 6).padding(.vertical, 2)
+                        .background(Color.blue.opacity(0.15))
+                        .clipShape(Capsule())
+                }
                 Text(rangeText).font(.subheadline).bold()
                 Spacer()
                 Text("\(items.count) 句").font(.caption).foregroundStyle(.secondary)
