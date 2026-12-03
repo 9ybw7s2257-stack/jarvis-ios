@@ -65,3 +65,19 @@ struct NoteNowResponse: Decodable {
     let segments: Int?
     let reason: String?
 }
+
+
+struct TaskItem: Decodable, Identifiable {
+    let id: String
+    let goal: String
+    let dueAt: String?
+    let status: String?
+    enum CodingKeys: String, CodingKey { case id, goal, status; case dueAt = "due_at" }
+}
+
+struct TasksToday: Decodable {
+    let ok: Bool?
+    let count: Int?
+    let open: Int?
+    let items: [TaskItem]?
+}

@@ -15,6 +15,7 @@ struct TodayView: View {
     @State private var segments: [SegmentItem] = []
     @State private var loading = false
     @State private var error: String?
+    @State private var tasks: [TaskItem] = []
 
     private let timer = Timer.publish(every: 30, on: .main, in: .common).autoconnect()
 
@@ -44,6 +45,11 @@ struct TodayView: View {
                     if let err = error {
                         Text(err).font(.footnote).foregroundStyle(.red)
                     }
+                    if loading && inbox.todayCount == 0 {
+                        SkeletonCard(lines: 3)
+                        SkeletonCard(lines: 2)
+                    }
+                    tasksCard
                     keyPointsCard
                     timeline
                 }
@@ -54,7 +60,10 @@ struct TodayView: View {
             .navigationTitle("今天")
             .navigationBarTitleDisplayMode(.large)
             .refreshable { await load() }
-            .task { await load() }
+            .task {
+                await load()
+                await loadTasks()
+            }
             .onReceive(timer) { _ in Task { await load() } }
         }
     }
@@ -112,6 +121,27 @@ struct TodayView: View {
     }
 
     // MARK: - 要点卡
+
+    private var tasksCard: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack {
+                Image(systemName: "checklist").foregroundStyle(.blue)
+                Text("待办").font(.headline)
+                Spacer()
+                Text(String(tasks.count)).font(.caption).foregroundStyle(.secondary)
+            }
+            if tasks.isEmpty {
+                Text("还没有待办").font(.footnote).foregroundStyle(.secondary)
+            } else {
+                ForEach(tasks.prefix(6)) { t in
+                    TaskRow(goal: t.goal, due: t.dueAt ?? "", status: t.status ?? "")
+                }
+            }
+        }
+        .padding(14)
+        .background(Color(.secondarySystemGroupedBackground))
+        .clipShape(RoundedRectangle(cornerRadius: 16))
+    }
 
     private var keyPointsCard: some View {
         VStack(alignment: .leading, spacing: 10) {
@@ -202,6 +232,12 @@ struct TodayView: View {
     }
 
     static func countText(_ n: Int) -> String { String(n) }
+
+    private func loadTasks() async {
+        if let t = try? await session.api().get("/v1/tasks/today", as: TasksToday.self) {
+            tasks = (t.items ?? []).filter { ($0.status ?? "") != "done" }
+        }
+    }
 
     private func load() async {
         let api = session.api()

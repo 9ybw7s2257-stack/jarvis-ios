@@ -35,6 +35,7 @@ final class BleAudioCentral: NSObject, ObservableObject {
     // 状态看门狗：订阅着但 20 秒没状态包 → 断掉重连（重新订阅 CCCD）
     private var watchdog: Timer?
     private var lastFreshAt = Date()
+    private var lastDataAt = Date(timeIntervalSince1970: 0)
     private var pollsSinceReply = 0
     private var missedPolls = 0
 
@@ -45,7 +46,9 @@ final class BleAudioCentral: NSObject, ObservableObject {
 
     override init() {
         super.init()
-        central = CBCentralManager(delegate: self, queue: .main)
+        // 关键：带 RestoreIdentifier，App 被系统回收后重建时能恢复外设连接（iOS 不再要求用户手动连）
+        central = CBCentralManager(delegate: self, queue: .main,
+                                   options: [CBCentralManagerOptionRestoreIdentifierKey: "jarvis.central"])
     }
 
     private var scanFallback: DispatchWorkItem?
@@ -80,6 +83,12 @@ final class BleAudioCentral: NSObject, ObservableObject {
         retryTimer?.invalidate()
         retryTimer = Timer.scheduledTimer(withTimeInterval: 10, repeats: true) { [weak self] _ in
             guard let self else { return }
+            // 2026-12-04：状态可能停留在"已连接"但订阅已失效（数据不再来）。
+            // 只要 15 秒收不到任何数据包，就当作断线处理，强制重连。
+            if self.peripheral != nil, Date().timeIntervalSince(self.lastDataAt) > 15 {
+                self.forceReconnect()
+                return
+            }
             if self.state.contains("已连接") || self.state.contains("订阅") { return }
             // 优先定向重连上次的设备
             if let idStr = UserDefaults.standard.string(forKey: self.lastPeripheralKey),
@@ -112,6 +121,16 @@ final class BleAudioCentral: NSObject, ObservableObject {
     /// 用户点「重新连接」：断开旧链路，重新扫描+订阅。
     /// 为什么需要：iOS 会缓存 BLE 句柄，手表换 GATT 实例后旧句柄还在，
     /// 表现就是"显示已连接但收不到任何数据"。
+    /// 用户主动断开：取消连接并停止重试，避免立刻又被连回去
+    func forceDisconnect() {
+        if let p = peripheral {
+            central.cancelPeripheralConnection(p)
+        }
+        retryTimer?.invalidate()
+        retryTimer = nil
+        state = "已断开"
+    }
+
     func forceReconnect() {
         state = "重新连接…"
         watchdog?.invalidate()
@@ -270,6 +289,16 @@ final class BleAudioCentral: NSObject, ObservableObject {
 }
 
 extension BleAudioCentral: CBCentralManagerDelegate {
+    /// 系统在后台把 App 拉起时，恢复上次的外设（不再依赖用户手动连）
+    func centralManager(_ central: CBCentralManager, willRestoreState dict: [String: Any]) {
+        if let list = dict[CBCentralManagerRestoredStatePeripheralsKey] as? [CBPeripheral],
+           let p = list.first {
+            self.peripheral = p
+            p.delegate = self
+            central.connect(p, options: nil)
+            self.state = "恢复连接…"
+        }
+    }
     func centralManagerDidUpdateState(_ central: CBCentralManager) {
         switch central.state {
         case .poweredOn: start()
@@ -341,6 +370,7 @@ extension BleAudioCentral: CBPeripheralDelegate {
 
     func peripheral(_ peripheral: CBPeripheral, didUpdateValueFor characteristic: CBCharacteristic,
                     error: Error?) {
+        lastDataAt = Date()
         if characteristic.uuid == Self.txUUID, let data = characteristic.value {
             handle(packet: data)
         }

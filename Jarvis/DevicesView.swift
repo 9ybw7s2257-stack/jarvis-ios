@@ -22,9 +22,20 @@ struct DevicesView: View {
         NavigationStack {
             List {
                 Section {
-                    Button("重新连接") { ble.forceReconnect() }
+                    WatchFaceCard(
+                        name: ble.watchName,
+                        battery: ble.watchBattery,
+                        connected: ble.state.contains("订阅") || ble.state.contains("已连接"),
+                        recording: ble.watchRecording,
+                        queue: ble.watchQueue,
+                        lastSeen: ble.isFresh ? "刚刚同步" : "状态超时",
+                        onReconnect: { ble.forceReconnect() },
+                        onDisconnect: { ble.forceDisconnect() }
+                    )
+                    .listRowInsets(EdgeInsets(top: 8, leading: 0, bottom: 8, trailing: 0))
+                    .listRowBackground(Color.clear)
                 } header: {
-                    Text("蓝牙")
+                    Text("设备")
                 } footer: {
                     Text(linkText).foregroundStyle(linkColor)
                 }
