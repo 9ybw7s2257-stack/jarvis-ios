@@ -1,4 +1,5 @@
 import SwiftUI
+import Charts
 import Combine
 
 /// 「今天」页 —— 抄腕听/腕记的范式，再做三点超越：
@@ -49,6 +50,7 @@ struct TodayView: View {
                         SkeletonCard(lines: 3)
                         SkeletonCard(lines: 2)
                     }
+                    hourlyChart
                     tasksCard
                     keyPointsCard
                     timeline
@@ -121,6 +123,59 @@ struct TodayView: View {
     }
 
     // MARK: - 要点卡
+
+    // MARK: - 今日分布图（Apple Charts，无第三方依赖）
+
+    private var hourlyChart: some View {
+        let data = hourlyCounts
+        return VStack(alignment: .leading, spacing: 8) {
+            HStack {
+                Image(systemName: "chart.bar.fill").foregroundStyle(.blue)
+                Text("今天说了多少").font(.headline)
+            }
+            if data.isEmpty {
+                Text("还没有数据").font(.footnote).foregroundStyle(.secondary)
+            } else {
+                Chart(data) { d in
+                    BarMark(
+                        x: .value("时段", String(format: "%02d", d.hour)),
+                        y: .value("句", d.count)
+                    )
+                    .foregroundStyle(Color.blue.gradient)
+                    .cornerRadius(4)
+                }
+                .chartYAxis(.hidden)
+                .frame(height: 110)
+            }
+        }
+        .padding(14)
+        .background(Color(.secondarySystemGroupedBackground))
+        .clipShape(RoundedRectangle(cornerRadius: 16))
+    }
+
+    private struct HourCount: Identifiable {
+        let hour: Int
+        let count: Int
+        var id: Int { hour }
+    }
+
+    private var hourlyCounts: [HourCount] {
+        var buckets: [Int: Int] = [:]
+        for item in inbox.todayItems() {
+            let h = Calendar.current.component(.hour, from: item.at)
+            buckets[h, default: 0] += 1
+        }
+        return buckets.keys.sorted().map { HourCount(hour: $0, count: buckets[$0] ?? 0) }
+    }
+
+    private func todoCount(for hour: Int) -> Int {
+        let cal = Calendar.current
+        return tasks.filter { t in
+            guard let due = t.dueAt, due.isEmpty == false,
+                  let d = TaskRow.parse(due) else { return false }
+            return cal.component(.hour, from: d) == hour
+        }.count
+    }
 
     private var tasksCard: some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -203,7 +258,7 @@ struct TodayView: View {
                                       summary: note?.summary ?? "",
                                       inbox: inbox)
                 } label: {
-                    TimeSlotCard(hour: g.hour, items: g.items, todoCount: 0)
+                    TimeSlotCard(hour: g.hour, items: g.items, todoCount: todoCount(for: g.hour))
                 }
                 .buttonStyle(.plain)
             }

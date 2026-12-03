@@ -18,12 +18,16 @@ struct TaskRow: View {
         }
     }
 
-    static func pretty(_ iso: String) -> String {
+    static func parse(_ iso: String) -> Date? {
         let f = ISO8601DateFormatter()
         f.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
-        var d = f.date(from: iso)
-        if d == nil { f.formatOptions = [.withInternetDateTime]; d = f.date(from: iso) }
-        guard let date = d else { return "" }
+        if let d = f.date(from: iso) { return d }
+        f.formatOptions = [.withInternetDateTime]
+        return f.date(from: iso)
+    }
+
+    static func pretty(_ iso: String) -> String {
+        guard let date = parse(iso) else { return "" }
         let out = DateFormatter()
         out.dateFormat = "M月d日 HH:mm"
         out.timeZone = .current
