@@ -184,41 +184,28 @@ struct TodayView: View {
 
     private var timeline: some View {
         let groups = inbox.hourlyToday()
-        return VStack(alignment: .leading, spacing: 10) {
-            Text("时间线").font(.headline)
+        return VStack(alignment: .leading, spacing: 12) {
+            HStack {
+                Text("时段").font(.headline)
+                Spacer()
+                Text("\(groups.count) 段").font(.caption).foregroundStyle(.secondary)
+            }
             if groups.isEmpty {
-                Text("今天还没有内容。").font(.footnote).foregroundStyle(.secondary)
+                Text("今天还没有内容。")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
             }
             ForEach(groups, id: \.hour) { g in
-                VStack(alignment: .leading, spacing: 6) {
-                    Text(Self.hourLabel(g.hour)).font(.caption).foregroundStyle(.secondary)
-                    let note = notes.first { ($0.slot ?? "").hasPrefix(String(format: "%02d:", g.hour)) }
-                    if let summary = note?.summary, !summary.isEmpty {
-                        NavigationLink {
-                            SegmentDetailView(hour: g.hour, items: g.items, summary: summary, inbox: inbox)
-                        } label: {
-                            VStack(alignment: .leading, spacing: 4) {
-                                Text(summary).font(.callout).lineLimit(3)
-                                Text(Self.countText(g.items.count) + " 句 · 点击查看原文")
-                                    .font(.caption2).foregroundStyle(.secondary)
-                            }
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .padding(12)
-                            .background(Color(.secondarySystemGroupedBackground))
-                            .clipShape(RoundedRectangle(cornerRadius: 12))
-                        }
-                        .buttonStyle(.plain)
-                    } else {
-                        HStack {
-                            Text(Self.countText(g.items.count) + " 句").font(.caption)
-                            Spacer()
-                            Text("等小结").font(.caption2).foregroundStyle(.secondary)
-                        }
-                        .padding(12)
-                        .background(Color(.secondarySystemGroupedBackground))
-                        .clipShape(RoundedRectangle(cornerRadius: 12))
-                    }
+                let note = notes.first { ($0.slot ?? "").hasPrefix(String(format: "%02d:", g.hour)) }
+                NavigationLink {
+                    SegmentDetailView(hour: g.hour,
+                                      items: g.items,
+                                      summary: note?.summary ?? "",
+                                      inbox: inbox)
+                } label: {
+                    TimeSlotCard(hour: g.hour, items: g.items, todoCount: 0)
                 }
+                .buttonStyle(.plain)
             }
         }
     }
@@ -275,7 +262,9 @@ struct SegmentDetailView: View {
 
     var body: some View {
         List {
-            Section("小结") { Text(summary) }
+            if summary.isEmpty == false {
+                Section("小结") { Text(summary) }
+            }
             Section("原文（\(items.count) 句）") {
                 ForEach(items) { it in
                     HStack(alignment: .top, spacing: 8) {

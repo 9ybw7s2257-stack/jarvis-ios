@@ -2,6 +2,7 @@ import SwiftUI
 import Combine
 
 struct RootView: View {
+    @Environment(\.scenePhase) private var scenePhase
     @EnvironmentObject var session: Session
     @StateObject private var ble = BleAudioCentral()
     @StateObject private var inbox = AudioInbox()
@@ -20,6 +21,12 @@ struct RootView: View {
                 .tabItem { Label("数据", systemImage: "heart.text.square") }
             SettingsView()
                 .tabItem { Label("我的", systemImage: "person") }
+        }
+        .onChange(of: scenePhase) { phase in
+            // 回到前台：最常见的失联场景（后台挂起后订阅失效）
+            if phase == .active {
+                ble.forceReconnect()
+            }
         }
         .task {
             speechOK = await PhoneASR.requestAuth()
