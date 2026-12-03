@@ -124,13 +124,14 @@ final class AudioInbox: ObservableObject {
         flushWork?.cancel()
         let w = DispatchWorkItem { [weak self] in self?.flushBuffer() }
         flushWork = w
-        DispatchQueue.main.asyncAfter(deadline: .now() + 6, execute: w)
+        DispatchQueue.main.asyncAfter(deadline: .now() + 9, execute: w)
     }
 
     private func flushBuffer() {
         flushWork?.cancel()
         flushWork = nil
-        let text = buffer.trimmingCharacters(in: .whitespacesAndNewlines)
+        var text = buffer.trimmingCharacters(in: .whitespacesAndNewlines)
+        text = text.trimmingCharacters(in: CharacterSet(charactersIn: "，,、 "))
         buffer = ""
         guard !text.isEmpty else { return }
         let at = bufferStarted ?? Date()
