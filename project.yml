@@ -13,6 +13,11 @@ settings:
     ENABLE_USER_SCRIPT_SANDBOXING: NO
     CODE_SIGNING_ALLOWED: NO
 
+packages:
+  SherpaOnnx:
+    url: https://github.com/k2-fsa/sherpa-onnx
+    branch: master
+
 targets:
   Jarvis:
     type: application
@@ -30,7 +35,12 @@ targets:
         GENERATE_INFOPLIST_FILE: NO
         CODE_SIGN_ENTITLEMENTS: Jarvis/Jarvis.entitlements
         TARGETED_DEVICE_FAMILY: "1"
+    sources:
+      - path: Jarvis/Models
+        buildPhase: resources
     dependencies:
+      - package: SherpaOnnx
+        product: sherpa-onnx
       - sdk: Speech.framework
       - sdk: CoreBluetooth.framework
       - sdk: AVFoundation.framework

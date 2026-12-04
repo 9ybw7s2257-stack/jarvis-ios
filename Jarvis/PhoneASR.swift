@@ -35,6 +35,13 @@ final class PhoneASR {
         queue.async {
             while self.busy { Thread.sleep(forTimeInterval: 0.2) }
             self.busy = true
+            // 优先用 paraformer-zh（中文专精、离线）；没打包模型再退回系统识别
+            if ParaformerASR.shared.prepare() {
+                let t = ParaformerASR.shared.transcribe(fileURL: fileURL)
+                self.busy = false
+                if let t, !t.isEmpty { completion(.text(t)) } else { completion(.empty) }
+                return
+            }
             var chunks = (try? Self.splitToWav(fileURL: fileURL, seconds: 45)) ?? []
             // AVAudioFile 读不了裸 ADTS(.aac) 时会返回 0 块；先用系统导出成 m4a 再解码，
             // 否则这些录音会被当成"坏文件"直接跳过（实测下午很多段就是这样丢的）

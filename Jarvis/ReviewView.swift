@@ -46,8 +46,14 @@ struct ReviewView: View {
             .task { await load() }
             // 2026-12-05：加载提示只放导航栏，绝不覆盖日期区（之前把日期挡了一半）
             .toolbar {
+                ToolbarItem(placement: .topBarLeading) {
+                    Button("前一天") { shift(-1) }
+                }
                 ToolbarItem(placement: .topBarTrailing) {
-                    if loading { ProgressView().scaleEffect(0.7) }
+                    HStack(spacing: 10) {
+                        if loading { ProgressView().scaleEffect(0.7) }
+                        Button("后一天") { shift(1) }
+                    }
                 }
             }
         }
@@ -62,7 +68,7 @@ struct ReviewView: View {
                     Image(systemName: "chevron.left")
                         .font(.system(size: 14, weight: .bold))
                         .foregroundStyle(.white)
-                        .frame(width: 32, height: 32)
+                        .frame(width: 44, height: 44)
                         .background(Color.white.opacity(0.18))
                         .clipShape(Circle())
                 }
