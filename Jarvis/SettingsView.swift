@@ -18,6 +18,7 @@ struct SettingsView: View {
                 cardGroup("服务器") {
                     row("地址", session.server)
                 }
+                systemGroup
                 audioGroup
                 notifyGroup
                 cardGroup("关于") {
@@ -54,6 +55,47 @@ struct SettingsView: View {
     }
 
     @AppStorage("keep_audio_days") private var keepAudioDays: Int = 7
+    @AppStorage("upload_immediate_phone") private var immediateUpload = false
+    @ObservedObject private var bleForSettings = BleAudioCentral.shared
+
+    private var systemGroup: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("系统与链路")
+                .font(.system(size: 12, weight: .semibold))
+                .foregroundStyle(DS.sub)
+                .padding(.leading, 4)
+            VStack(spacing: 12) {
+                HStack {
+                    Text("后台 App 刷新").font(.system(size: 14)).foregroundStyle(DS.ink)
+                    Spacer()
+                    Text(BackgroundRefresh.statusText)
+                        .font(.system(size: 13))
+                        .foregroundStyle(BackgroundRefresh.isAvailable ? .green : .orange)
+                }
+                DSSecondaryButton(title: "打开系统设置", icon: "gear") {
+                    BackgroundRefresh.openSettings()
+                }
+                Divider()
+                Toggle(isOn: Binding(
+                    get: { immediateUpload },
+                    set: { v in
+                        immediateUpload = v
+                        bleForSettings.setWatchImmediate(v)
+                    }
+                )) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("立即切片上传").font(.system(size: 14)).foregroundStyle(DS.ink)
+                        Text("每段录完立刻传到手机，不等批量")
+                            .font(.system(size: 11)).foregroundStyle(DS.sub)
+                    }
+                }
+            }
+            .padding(16)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(Color.white)
+            .clipShape(RoundedRectangle(cornerRadius: DS.cardRadius, style: .continuous))
+        }
+    }
 
     private var audioGroup: some View {
         VStack(alignment: .leading, spacing: 8) {

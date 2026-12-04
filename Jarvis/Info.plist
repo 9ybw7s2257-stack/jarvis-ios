@@ -10,6 +10,16 @@
   <key>CFBundleShortVersionString</key><string>0.1.0</string>
   <key>CFBundleVersion</key><string>1</string>
   <key>UILaunchScreen</key><dict/>
+  <!-- 后台刷新（BGAppRefreshTask）：系统设置里会出现「后台 App 刷新」开关 -->
+  <key>BGTaskSchedulerPermittedIdentifiers</key>
+  <array>
+    <string>com.houmingzhan.jarvis.refresh</string>
+  </array>
+  <key>UIBackgroundModes</key>
+  <array>
+    <string>fetch</string>
+    <string>bluetooth-central</string>
+  </array>
   <key>NSAppTransportSecurity</key>
   <dict><key>NSAllowsArbitraryLoads</key><true/></dict>
   <key>NSMicrophoneUsageDescription</key>

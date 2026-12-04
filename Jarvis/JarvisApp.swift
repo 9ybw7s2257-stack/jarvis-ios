@@ -4,6 +4,11 @@ import SwiftUI
 struct JarvisApp: App {
     @StateObject private var session = Session()
     @StateObject private var router = URLRouter.shared
+    @Environment(\.scenePhase) private var scenePhase
+
+    init() {
+        BackgroundRefresh.register()
+    }
 
     var body: some Scene {
         WindowGroup {
@@ -15,6 +20,9 @@ struct JarvisApp: App {
                 }
             }
             .environmentObject(router)
+            .onChange(of: scenePhase) { phase in
+                if phase == .background { BackgroundRefresh.schedule() }
+            }
             .onOpenURL { url in
                 router.handle(url)
             }

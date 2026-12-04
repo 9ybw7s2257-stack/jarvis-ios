@@ -6,7 +6,7 @@ import Combine
 struct RootView: View {
     @Environment(\.scenePhase) private var scenePhase
     @EnvironmentObject var session: Session
-    @StateObject private var ble = BleAudioCentral()
+    @StateObject private var ble = BleAudioCentral.shared
     @StateObject private var inbox = AudioInbox()
     @StateObject private var notify = NotifyCenter()
     @State private var speechOK = false
@@ -44,6 +44,7 @@ struct RootView: View {
         .environmentObject(inbox)
         .task {
             speechOK = await PhoneASR.requestAuth()
+            SharedRuntime.inbox = inbox
             inbox.configure(api: session.api())
             await inbox.backfill(days: 7)
             ble.api = session.api()

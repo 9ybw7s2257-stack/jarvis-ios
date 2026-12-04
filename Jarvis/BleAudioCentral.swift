@@ -45,6 +45,8 @@ final class BleAudioCentral: NSObject, ObservableObject {
     private var lastChunkIndex = -1
     private var fileMeta: [String: Any] = [:]
 
+    static let shared = BleAudioCentral()
+
     override init() {
         super.init()
         // 关键：带 RestoreIdentifier，App 被系统回收后重建时能恢复外设连接（iOS 不再要求用户手动连）
@@ -186,10 +188,20 @@ final class BleAudioCentral: NSObject, ObservableObject {
         }
     }
 
-    /// 状态是否新鲜（15 秒内有回包）。过期说明链路可能已经断了。
+    /// 链路是否新鲜：30 秒内收到过任何数据（状态帧或音频块都算）。
+    /// 2026-12-04 修：原来只看状态帧，音频一直传但状态帧被跳过 → 手机显示"状态超时"。
     var isFresh: Bool {
-        guard let t = lastStatusAt else { return false }
-        return Date().timeIntervalSince(t) < 15
+        return Date().timeIntervalSince(lastDataAt) < 30
+    }
+
+    /// 远程改手表设置：立即切片上传
+    func setWatchImmediate(_ on: Bool) {
+        guard let p = peripheral, let c = ctrl else { return }
+        let obj: [String: Any] = ["t": "set", "upload_immediate": on]
+        if let d = try? JSONSerialization.data(withJSONObject: obj),
+           let s = String(data: d, encoding: .utf8) {
+            p.writeValue(s.data(using: .utf8)!, for: c, type: .withResponse)
+        }
     }
 
     /// 手表通过 BLE 请求联网：手机代为访问服务器，再把结果写回 CTRL
