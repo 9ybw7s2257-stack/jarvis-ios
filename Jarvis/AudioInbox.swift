@@ -267,6 +267,7 @@ final class AudioInbox: ObservableObject, @unchecked Sendable {
                 await MainActor.run {
                     self.markAttempted(ts)
                     self.lastSyncedAt = Date()
+                    self.lastUploadError = ""
                     self.uploadNote = "端侧识别失败，已交服务器转写"
                     self.refreshCounts()
                     self.scanUntranscribed()
