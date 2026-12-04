@@ -387,8 +387,6 @@ final class AudioInbox: ObservableObject, @unchecked Sendable {
         next()
     }
 
-    private var retranscribing = false
-
     func refreshCounts() {
         let items = store.items
         todayCount = items.filter { Calendar.current.isDateInToday($0.at) }.count
