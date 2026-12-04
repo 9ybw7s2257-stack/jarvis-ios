@@ -322,7 +322,7 @@ struct HourSegmentsView: View {
             ForEach(items) { seg in
                 SegRow(time: ReviewHelper.hhmm(seg.startedAt),
                        text: ReviewHelper.segText(seg.text),
-                       audioURL: inbox.audioURL(near: ReviewHelper.parseISO(seg.startedAt) ?? Date()))
+                       audioURL: inbox.audioURL(near: ReviewHelper.date(fromISO: seg.startedAt) ?? Date()))
             }
         }
         .navigationTitle(ReviewHelper.hourOnly(hour))
@@ -371,6 +371,8 @@ enum ReviewHelper {
     static func parse(_ text: String) -> Date {
         return makeFormatter().date(from: text) ?? Date()
     }
+
+    static func date(fromISO text: String?) -> Date? { parseISO(text) }
 
     static func hour(_ iso: String?) -> Int? {
         guard let date = parseISO(iso) else { return nil }
