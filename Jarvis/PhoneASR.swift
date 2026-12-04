@@ -1,6 +1,7 @@
 import Foundation
 import Speech
 import AVFoundation
+import os
 
 /// 手机端端侧 ASR（iOS 系统中文模型）
 ///
@@ -11,6 +12,7 @@ import AVFoundation
 final class PhoneASR {
 
     private let recognizer = SFSpeechRecognizer(locale: Locale(identifier: "zh-CN"))
+    private let log = Logger(subsystem: "com.jarvis.asr", category: "phone")
     private let queue = DispatchQueue(label: "jarvis.asr.serial")
     private var busy = false
 
@@ -28,6 +30,7 @@ final class PhoneASR {
             while self.busy { Thread.sleep(forTimeInterval: 0.2) }
             self.busy = true
             let chunks = (try? Self.splitToWav(fileURL: fileURL, seconds: 45)) ?? []
+            self.log.notice("ASR start \(fileURL.lastPathComponent, privacy: .public) chunks=\(chunks.count)")
             guard !chunks.isEmpty else {
                 self.busy = false
                 completion(nil)
@@ -39,6 +42,7 @@ final class PhoneASR {
                 guard idx < chunks.count else {
                     self.busy = false
                     let text = parts.joined(separator: " ").trimmingCharacters(in: .whitespacesAndNewlines)
+                    self.log.notice("ASR done \(fileURL.lastPathComponent, privacy: .public) chars=\(text.count)")
                     completion(text.isEmpty ? nil : text)
                     return
                 }
