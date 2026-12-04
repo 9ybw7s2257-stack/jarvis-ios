@@ -21,6 +21,9 @@ enum BackgroundRefresh {
             }
             handle(refresh)
         }
+        // 启动时立刻排一次：iOS 只有在看到真实的 BGTask 请求后，
+        // 才更稳定地把「后台 App 刷新」这一行显示在设置里
+        schedule()
     }
 
     private static func handle(_ task: BGAppRefreshTask) {
