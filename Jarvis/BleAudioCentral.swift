@@ -40,6 +40,8 @@ final class BleAudioCentral: NSObject, ObservableObject {
     /// 连续失败次数 → 退避 1/2/4/8 秒（豆包建议：不要死循环轰炸 iOS 连接限制）
     private var retryStep = 0
     private var discoveryTimer: Timer?
+    /// setNotifyValue 之后 3 秒内必须收到 didUpdateNotificationStateFor，否则判定订阅卡死
+    private var subscribeDeadline: Date?
     private var pollsSinceReply = 0
     private var missedPolls = 0
 

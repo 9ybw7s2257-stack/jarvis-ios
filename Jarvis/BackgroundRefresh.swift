@@ -33,7 +33,7 @@ enum BackgroundRefresh {
         schedule()
 
         let work = Task {
-            var ok = true
+            let ok = true
             await MainActor.run {
                 SharedRuntime.inbox?.retryPending()
             }
