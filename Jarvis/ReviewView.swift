@@ -44,19 +44,10 @@ struct ReviewView: View {
             .navigationTitle("回顾")
             .refreshable { await load() }
             .task { await load() }
-            // 2026-12-05：原来这里是全屏 ProgressView overlay，加载时把整页盖住，
-            // 连日期左右箭头都点不动（用户反馈"一直转圈切不了日期"）。
-            .overlay(alignment: .top) {
-                if loading {
-                    HStack(spacing: 6) {
-                        ProgressView().scaleEffect(0.7)
-                        Text("更新中…").font(.system(size: 11)).foregroundStyle(.secondary)
-                    }
-                    .padding(.horizontal, 10).padding(.vertical, 6)
-                    .background(.ultraThinMaterial)
-                    .clipShape(Capsule())
-                    .padding(.top, 6)
-                    .allowsHitTesting(false)
+            // 2026-12-05：加载提示只放导航栏，绝不覆盖日期区（之前把日期挡了一半）
+            .toolbar {
+                ToolbarItem(placement: .topBarTrailing) {
+                    if loading { ProgressView().scaleEffect(0.7) }
                 }
             }
         }

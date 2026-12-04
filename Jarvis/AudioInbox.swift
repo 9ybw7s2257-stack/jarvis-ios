@@ -195,7 +195,12 @@ final class AudioInbox: ObservableObject, @unchecked Sendable {
     private func upload(item: TranscriptStore.Item) {
         guard let api else { return }
         Task {
-            let body: [String: Any] = ["seq": item.seq, "text": item.text, "asr": "phone"]
+            let iso = ISO8601DateFormatter()
+            iso.formatOptions = [.withInternetDateTime]
+            // 关键：补转的历史句子必须带原始时间，否则服务器按"现在"入库，
+            // 回顾页按天查永远看不到这些历史内容（2026-12-05 实测）
+            let body: [String: Any] = ["seq": item.seq, "text": item.text,
+                                       "asr": "phone", "started_at": iso.string(from: item.at)]
             do {
                 _ = try await api.post("/v1/rec/segment/text", json: body, as: UploadAck.self)
                 await MainActor.run {
@@ -262,8 +267,11 @@ final class AudioInbox: ObservableObject, @unchecked Sendable {
         let ts = meta[url]?.ts ?? Int64(Date().timeIntervalSince1970 * 1000)
         Task {
             do {
+                let iso = ISO8601DateFormatter()
+                iso.formatOptions = [.withInternetDateTime]
+                let at = Date(timeIntervalSince1970: Double(ts) / 1000)
                 _ = try await api.postMultipart("/v1/rec/segment", fileURL: url,
-                                                fields: ["seq": "\(ts)"])
+                                                fields: ["seq": "\(ts)", "started_at": iso.string(from: at)])
                 await MainActor.run {
                     self.markAttempted(ts)
                     self.lastSyncedAt = Date()
@@ -296,23 +304,27 @@ final class AudioInbox: ObservableObject, @unchecked Sendable {
                 await MainActor.run {
                     self.uploadNote = "补传中 \(idx + 1)/\(todo.count) 段…"
                 }
-                let body: [String: Any] = ["seq": item.seq, "text": item.text, "asr": "phone"]
+                let iso = ISO8601DateFormatter()
+                iso.formatOptions = [.withInternetDateTime]
+                let body: [String: Any] = ["seq": item.seq, "text": item.text,
+                                           "asr": "phone", "started_at": iso.string(from: item.at)]
                 if (try? await api.post("/v1/rec/segment/text", json: body, as: UploadAck.self)) != nil {
                     await MainActor.run { self.store.markUploaded(item.id) }
                 } else {
+                    // 单条失败不打断整批：继续下一条，最后统一安排重试
                     failed.v = true
-                    break
                 }
+                try? await Task.sleep(nanoseconds: 250_000_000)
             }
             await MainActor.run {
                 self.syncing = false
                 self.refreshCounts()
                 if failed.v {
-                    self.uploadNote = "补传中断，20 秒后重试（剩 \(self.pending) 段）"
+                    self.uploadNote = "部分未传成功，30 秒后重试（剩 \(self.pending) 段）"
                 }
             }
             if failed.v {
-                DispatchQueue.main.asyncAfter(deadline: .now() + 20) { [weak self] in
+                DispatchQueue.main.asyncAfter(deadline: .now() + 30) { [weak self] in
                     self?.retryPending()
                 }
             }
