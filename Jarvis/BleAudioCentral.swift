@@ -14,9 +14,9 @@ final class BleAudioCentral: NSObject, ObservableObject {
 
     private let bleLog = Logger(subsystem: "com.jarvis.ble", category: "central")
 
-    static let serviceUUID = CBUUID(string: "6a4f0101-9c3e-4b1a-9f1e-2b7d5c8e0a01")
-    static let txUUID = CBUUID(string: "6a4f0102-9c3e-4b1a-9f1e-2b7d5c8e0a01")
-    static let ctrlUUID = CBUUID(string: "6a4f0103-9c3e-4b1a-9f1e-2b7d5c8e0a01")
+    static let serviceUUID = CBUUID(string: "6a4f0201-9c3e-4b1a-9f1e-2b7d5c8e0a01")
+    static let txUUID = CBUUID(string: "6a4f0202-9c3e-4b1a-9f1e-2b7d5c8e0a01")
+    static let ctrlUUID = CBUUID(string: "6a4f0203-9c3e-4b1a-9f1e-2b7d5c8e0a01")
 
     @Published var state: String = "未启动"
     /// 显式阶段：idle/scanning/connecting/discovering/subscribing/ready
