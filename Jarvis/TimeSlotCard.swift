@@ -3,10 +3,15 @@ import SwiftUI
 /// 时段卡（照抄饭耳卡片语言）
 /// 结构：元信息行（时段 + chevron）→ 正文（前 2 句）→ 底部（句数/字数 + 看原文）
 struct TimeSlotCard: View {
+    static func hhmm(_ d: Date) -> String {
+        let f = DateFormatter(); f.dateFormat = "HH:mm"; return f.string(from: d)
+    }
+
     let hour: Int
     let items: [TranscriptStore.Item]
     let todoCount: Int
     var isMeeting: Bool = false
+    @State private var showAll = false
 
     private var rangeText: String {
         String(format: "%02d:00 - %02d:00", hour, hour + 1)
@@ -46,6 +51,22 @@ struct TimeSlotCard: View {
                         .foregroundStyle(DS.sub)
                         .lineLimit(2)
                 }
+                if showAll {
+                    VStack(alignment: .leading, spacing: 6) {
+                        ForEach(items) { it in
+                            HStack(alignment: .top, spacing: 6) {
+                                Text(Self.hhmm(it.at))
+                                    .font(.system(size: 10))
+                                    .foregroundStyle(DS.sub)
+                                    .frame(width: 38, alignment: .leading)
+                                Text(it.text)
+                                    .font(.system(size: 12))
+                                    .foregroundStyle(DS.ink)
+                            }
+                        }
+                    }
+                    .padding(.top, 2)
+                }
                 HStack(spacing: 8) {
                     Label("\(items.count) 句", systemImage: "text.bubble")
                         .font(.system(size: 12))
@@ -56,7 +77,14 @@ struct TimeSlotCard: View {
                         DSChip(text: "\(todoCount) 件待办", tone: .orange)
                     }
                     Spacer()
-                    Text("看原文")
+                    Button {
+                        withAnimation(.easeInOut(duration: 0.2)) { showAll.toggle() }
+                    } label: {
+                        Text(showAll ? "收起" : "看原文")
+                            .font(.system(size: 12, weight: .semibold))
+                            .foregroundStyle(DS.blue)
+                    }
+                    .buttonStyle(.plain)
                         .font(.system(size: 12, weight: .semibold))
                         .foregroundStyle(DS.blue)
                 }

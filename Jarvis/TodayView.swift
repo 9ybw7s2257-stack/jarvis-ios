@@ -351,24 +351,51 @@ struct SegmentDetailView: View {
     let summary: String
     @ObservedObject var inbox: AudioInbox
 
+    @State private var highlighted: String?
+
     var body: some View {
-        List {
-            if summary.isEmpty == false {
-                Section("小结") { Text(summary) }
-            }
-            Section("原文（\(items.count) 句）") {
-                ForEach(items) { it in
-                    HStack(alignment: .top, spacing: 8) {
-                        Text(Self.hhmm(it.at)).font(.caption2).foregroundStyle(.secondary).frame(width: 42, alignment: .leading)
-                        Text(it.text).font(.callout)
-                        Spacer()
-                        Button {
-                            inbox.store.toggleStar(it.id)
-                        } label: {
-                            Image(systemName: it.starred ? "star.fill" : "star")
-                                .foregroundStyle(it.starred ? .yellow : .gray)
+        ScrollViewReader { proxy in
+            List {
+                if summary.isEmpty == false {
+                    Section("小结") {
+                        VStack(alignment: .leading, spacing: 6) {
+                            Text(summary)
+                                .font(.callout)
+                            HStack(spacing: 6) {
+                                Image(systemName: "hand.tap")
+                                Text("点下面的原文可定位到对应句子")
+                            }
+                            .font(.caption2)
+                            .foregroundStyle(.secondary)
                         }
-                        .buttonStyle(.borderless)
+                    }
+                    Section("跳到原话") {
+                        ForEach(sentences, id: \.self) { s in
+                            Button {
+                                jump(to: s, proxy: proxy)
+                            } label: {
+                                HStack(alignment: .top, spacing: 6) {
+                                    Image(systemName: "quote.opening")
+                                        .font(.caption2)
+                                        .foregroundStyle(.blue)
+                                    Text(s)
+                                        .font(.caption)
+                                        .foregroundStyle(.primary)
+                                        .lineLimit(2)
+                                }
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+                }
+                Section("原文（\(items.count) 句）") {
+                    ForEach(items) { it in
+                        DetailRow(time: Self.hhmm(it.at),
+                                  text: it.text,
+                                  starred: it.starred,
+                                  highlighted: highlighted == it.id,
+                                  onStar: { inbox.store.toggleStar(it.id) })
+                            .id(it.id)
                     }
                 }
             }
@@ -376,17 +403,53 @@ struct SegmentDetailView: View {
         .navigationTitle("\(hour):00 - \(hour + 1):00")
     }
 
+    /// 把小结按中文标点切成短句，作为「结论」
+    private var sentences: [String] {
+        summary
+            .split(whereSeparator: { "。！？；，".contains($0) })
+            .map { $0.trimmingCharacters(in: .whitespaces) }
+            .filter { $0.count >= 6 }
+            .map(String.init)
+    }
+
+    /// 找到与该结论最相似的原文行（字符二元组重合最多），滚过去并高亮
+    private func jump(to sentence: String, proxy: ScrollViewProxy) {
+        let target = Self.bigrams(sentence)
+        var best: (id: String, score: Int)?
+        for it in items {
+            let score = target.intersection(Self.bigrams(it.text)).count
+            if best == nil || score > best!.score {
+                best = (it.id, score)
+            }
+        }
+        guard let b = best, b.score > 0 else { return }
+        withAnimation {
+            proxy.scrollTo(b.id, anchor: .center)
+            highlighted = b.id
+        }
+    }
+
+    private static func bigrams(_ s: String) -> Set<String> {
+        let chars = Array(s)
+        guard chars.count > 1 else { return [] }
+        var out = Set<String>()
+        for i in 0..<(chars.count - 1) {
+            out.insert(String(chars[i...(i + 1)]))
+        }
+        return out
+    }
+
     static func hhmm(_ d: Date) -> String {
         let f = DateFormatter(); f.dateFormat = "HH:mm"; return f.string(from: d)
     }
 }
-
 
 /// 同样拆成独立 struct，避免深层 ViewBuilder 类型推断超时
 struct DetailRow: View {
     let time: String
     let text: String
     let starred: Bool
+    var highlighted: Bool = false
     let onStar: () -> Void
 
     var body: some View {
@@ -403,5 +466,7 @@ struct DetailRow: View {
             }
             .buttonStyle(.borderless)
         }
+        .padding(.vertical, 3)
+        .listRowBackground(highlighted ? Color.blue.opacity(0.10) : Color.clear)
     }
 }

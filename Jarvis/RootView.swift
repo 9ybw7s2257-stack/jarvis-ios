@@ -14,6 +14,7 @@ struct RootView: View {
 
     private let tabs: [(title: String, icon: String)] = [
         ("今天", "sun.max.fill"),
+        ("等你看", "checklist"),
         ("回顾", "text.book.closed.fill"),
         ("手表", "applewatch"),
         ("我的", "person.crop.circle.fill")
@@ -26,8 +27,9 @@ struct RootView: View {
             Group {
                 switch tab {
                 case 0: TodayView(inbox: inbox, ble: ble)
-                case 1: ReviewView()
-                case 2: DevicesView(ble: ble, inbox: inbox)
+                case 1: PendingTodosView()
+                case 2: ReviewView()
+                case 3: DevicesView(ble: ble, inbox: inbox)
                 default: SettingsView()
                 }
             }

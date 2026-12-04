@@ -73,7 +73,8 @@ struct TaskItem: Decodable, Identifiable {
     let goal: String
     let dueAt: String?
     let status: String?
-    enum CodingKeys: String, CodingKey { case id, goal, status; case dueAt = "due_at" }
+    let who: String?
+    enum CodingKeys: String, CodingKey { case id, goal, status, who; case dueAt = "due_at" }
 }
 
 struct TasksToday: Decodable {
