@@ -410,7 +410,7 @@ struct SegmentDetailView: View {
             .split(whereSeparator: { "。！？；，".contains($0) })
             .map { $0.trimmingCharacters(in: .whitespaces) }
             .filter { $0.count >= 6 }
-            .map(String.init)
+            .map { String($0) }
     }
 
     /// 找到与该结论最相似的原文行（字符二元组重合最多），滚过去并高亮
