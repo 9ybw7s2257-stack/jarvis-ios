@@ -20,6 +20,10 @@ final class TranscriptStore {
     private let base: URL
     private let allFile: URL
     private(set) var items: [Item] = []
+    /// 落盘用后台队列 + 0.8 秒合并写：补转时一次几百条 append，
+    /// 原来每条都整文件重写（O(n²)），主线程直接卡死（2026-12-04 用户反馈）
+    private let ioQueue = DispatchQueue(label: "jarvis.store.io", qos: .utility)
+    private var saveWork: DispatchWorkItem?
 
     init() {
         base = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
@@ -47,21 +51,21 @@ final class TranscriptStore {
         let it = Item(id: String(s) + "-\(items.count)", seq: s, at: date, text: t, uploaded: false, starred: false)
         items.append(it)
         if items.count > 2000 { items.removeFirst(items.count - 2000) }
-        rewrite()
+        scheduleSave()
         return it
     }
 
     func markUploaded(_ id: String) {
         if let i = items.firstIndex(where: { $0.id == id }) {
             items[i].uploaded = true
-            rewrite()
+            scheduleSave()
         }
     }
 
     func toggleStar(_ id: String) {
         if let i = items.firstIndex(where: { $0.id == id }) {
             items[i].starred.toggle()
-            rewrite()
+            scheduleSave()
         }
     }
 
@@ -76,6 +80,23 @@ final class TranscriptStore {
             buckets[h, default: []].append(it)
         }
         return buckets.keys.sorted().map { ($0, buckets[$0]!.sorted { $0.at < $1.at }) }
+    }
+
+    /// 合并写：0.8 秒内的多次改动只写一次，且写到后台队列
+    private func scheduleSave() {
+        saveWork?.cancel()
+        let w = DispatchWorkItem { [weak self] in
+            guard let self else { return }
+            let snapshot = self.items
+            self.ioQueue.async {
+                let enc = JSONEncoder()
+                enc.dateEncodingStrategy = .iso8601
+                let lines = snapshot.compactMap { try? enc.encode($0) }.compactMap { String(data: $0, encoding: .utf8) }
+                try? lines.joined(separator: "\n").write(to: self.allFile, atomically: true, encoding: .utf8)
+            }
+        }
+        saveWork = w
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.8, execute: w)
     }
 
     private func rewrite() {

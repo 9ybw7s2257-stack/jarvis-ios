@@ -383,7 +383,9 @@ final class AudioInbox: ObservableObject, @unchecked Sendable {
             }
             let url = todo[done]
             done += 1
-            DispatchQueue.main.async { self.retranscribeNote = "补转历史 \(done)/\(todo.count)…" }
+            if done % 5 == 1 {
+                DispatchQueue.main.async { self.retranscribeNote = "补转历史 \(done)/\(todo.count)…" }
+            }
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) {
             self.asr.transcribe(fileURL: url) { [weak self] text in
                 guard let self else { return }
