@@ -3,6 +3,10 @@ import SwiftUI
 /// 时段卡（照抄饭耳卡片语言）
 /// 结构：元信息行（时段 + chevron）→ 正文（前 2 句）→ 底部（句数/字数 + 看原文）
 struct TimeSlotCard: View {
+    static func pad2(_ n: Int) -> String {
+        return n < 10 ? "0\(n)" : "\(n)"
+    }
+
     static func hhmm(_ d: Date) -> String {
         let f = DateFormatter(); f.dateFormat = "HH:mm"; return f.string(from: d)
     }
@@ -14,8 +18,7 @@ struct TimeSlotCard: View {
     @State private var showAll = false
 
     private var rangeText: String {
-        let pad = { (n: Int) -> String in n < 10 ? "0\(n)" : "\(n)" }
-        return pad(hour) + ":00 - " + pad(hour + 1) + ":00"
+        return Self.pad2(hour) + ":00 - " + Self.pad2(hour + 1) + ":00"
     }
 
     private var headline: String {

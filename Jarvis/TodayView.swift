@@ -217,7 +217,7 @@ struct TodayView: View {
                 Image(systemName: "checklist").foregroundStyle(.blue)
                 Text("待办").font(.headline)
                 Spacer()
-                Text(String(tasks.count)).font(.caption).foregroundStyle(.secondary)
+                Text("\(tasks.count)").font(.caption).foregroundStyle(.secondary)
             }
             if tasks.isEmpty {
                 Text("还没有待办").font(.footnote).foregroundStyle(.secondary)
@@ -435,7 +435,7 @@ struct SegmentDetailView: View {
         guard chars.count > 1 else { return [] }
         var out = Set<String>()
         for i in 0..<(chars.count - 1) {
-            out.insert(String(chars[i...(i + 1)]))
+            out.insert(String([chars[i], chars[i + 1]]))
         }
         return out
     }

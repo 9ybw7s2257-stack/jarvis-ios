@@ -344,7 +344,7 @@ enum ReviewHelper {
     static func hourLabel(_ hour: Int, _ count: Int) -> String {
         let start = String(format: "%02d:00", hour)
         let end = String(format: "%02d:00", hour + 1)
-        return start + " - " + end + "（" + String(count) + " 段）"
+        return start + " - " + end + "（\(count) 段）"
     }
 
     static func hhmm(_ iso: String?) -> String {
