@@ -36,6 +36,7 @@ final class BleAudioCentral: NSObject, ObservableObject {
     private var watchdog: Timer?
     private var lastFreshAt = Date()
     private var lastDataAt = Date(timeIntervalSince1970: 0)
+    private var lastForceAt = Date(timeIntervalSince1970: 0)
     private var pollsSinceReply = 0
     private var missedPolls = 0
 
@@ -85,7 +86,7 @@ final class BleAudioCentral: NSObject, ObservableObject {
             guard let self else { return }
             // 2026-12-04：状态可能停留在"已连接"但订阅已失效（数据不再来）。
             // 只要 15 秒收不到任何数据包，就当作断线处理，强制重连。
-            if self.peripheral != nil, Date().timeIntervalSince(self.lastDataAt) > 15 {
+            if self.peripheral != nil, Date().timeIntervalSince(self.lastDataAt) > 30 {
                 self.forceReconnect()
                 return
             }
@@ -132,6 +133,9 @@ final class BleAudioCentral: NSObject, ObservableObject {
     }
 
     func forceReconnect() {
+        // 节流：8 秒内只重连一次，避免"断开-连接-超时"抖动
+        if Date().timeIntervalSince(lastForceAt) < 8 { return }
+        lastForceAt = Date()
         state = "重新连接…"
         watchdog?.invalidate()
         watchdog = nil
