@@ -43,7 +43,7 @@ struct DevicesView: View {
                              ? "有 \(inbox.untranscribed) 段历史录音还没转写"
                              : inbox.retranscribeNote)
                             .font(.system(size: 12))
-                            .foregroundStyle(DS.orange)
+                            .foregroundStyle(.orange)
                         DSSecondaryButton(title: "补转历史录音", icon: "waveform.badge.magnifyingglass") {
                             inbox.retranscribeHistory()
                         }

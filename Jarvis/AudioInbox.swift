@@ -16,6 +16,15 @@ final class AudioInbox: ObservableObject {
     @Published var uploadNote = ""
     /// 最近一次上传失败原因（没有就空）
     @Published var lastUploadError = ""
+    /// 最近一次成功转写/上传时间（手表页"已同步到"）
+    @Published var lastSyncedAt: Date? = nil
+    /// 本地有音频但没转写记录的段数
+    @Published var untranscribed = 0
+    /// 补转进度文案
+    @Published var retranscribeNote = ""
+
+    private let retriedKey = "jarvis.retried.audio"
+    private var retranscribing = false
 
     let store = TranscriptStore()
     // 用户可改：0=不保留；默认 7 天（2026-12-04 用户要看/听原始录音）
@@ -37,6 +46,7 @@ final class AudioInbox: ObservableObject {
     func configure(api: APIClient) {
         self.api = api
         retryPending()
+        scanUntranscribed()
     }
 
     private func setMain(_ work: @escaping () -> Void) {
@@ -233,6 +243,31 @@ final class AudioInbox: ObservableObject {
         if let d = f.date(from: s) { return d }
         f.formatOptions = [.withInternetDateTime]
         return f.date(from: s)
+    }
+
+    /// 端侧 ASR 失败兜底：音频交服务器 ASR
+    private func uploadAudioFallback(url: URL) {
+        guard let api else { return }
+        let ts = meta[url]?.ts ?? Int64(Date().timeIntervalSince1970 * 1000)
+        Task {
+            do {
+                _ = try await api.postMultipart("/v1/rec/segment", fileURL: url,
+                                                fields: ["seq": "\(ts)"])
+                await MainActor.run {
+                    self.lastSyncedAt = Date()
+                    self.uploadNote = "端侧识别失败，已交服务器转写"
+                    self.refreshCounts()
+                }
+            } catch {
+                await MainActor.run {
+                    self.lastUploadError = "音频兜底上传失败：" + error.localizedDescription
+                    self.uploadNote = "识别失败 + 上传失败，20 秒后重试"
+                }
+                DispatchQueue.main.asyncAfter(deadline: .now() + 20) { [weak self] in
+                    self?.uploadAudioFallback(url: url)
+                }
+            }
+        }
     }
 
     func retryPending() {
