@@ -16,7 +16,7 @@ settings:
 packages:
   SherpaOnnx:
     url: https://github.com/k2-fsa/sherpa-onnx
-    branch: master
+    exactVersion: "2.0.3"
 
 targets:
   Jarvis:

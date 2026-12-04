@@ -35,7 +35,6 @@ final class PhoneASR {
         queue.async {
             while self.busy { Thread.sleep(forTimeInterval: 0.2) }
             self.busy = true
-            // 优先用 paraformer-zh（中文专精、离线）；没打包模型再退回系统识别
             if ParaformerASR.shared.prepare() {
                 let t = ParaformerASR.shared.transcribe(fileURL: fileURL)
                 self.busy = false
