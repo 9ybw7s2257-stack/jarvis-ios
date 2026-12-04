@@ -63,6 +63,20 @@ final class BleAudioCentral: NSObject, ObservableObject {
 
     func start() {
         guard central.state == .poweredOn else { return }
+        // 2026-12-04：App 被系统重建后，CoreBluetooth 可能复用一个"看着已连接"的旧链路，
+        // 但 GATT 句柄已失效，导致永远不触发订阅 → 手机显示"已连接·状态超时"。
+        // 这里主动断开，让下面重新扫描 → 全新连接 → 完整发现 + 订阅。
+        if let p = peripheral, p.state == .connected {
+            print("[ble] stale connected link, cancel first")
+            tx = nil
+            ctrl = nil
+            central.cancelPeripheralConnection(p)
+            peripheral = nil
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { [weak self] in
+                self?.start()
+            }
+            return
+        }
         state = "扫描手表…"
         central.scanForPeripherals(withServices: [Self.serviceUUID],
                                    options: [CBCentralManagerScanOptionAllowDuplicatesKey: true])
