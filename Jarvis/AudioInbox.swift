@@ -313,7 +313,7 @@ final class AudioInbox: ObservableObject {
             return
         }
         let known = Set(store.items.map { $0.seq })
-        let attempted = Set((UserDefaults.standard.array(forKey: retriedKey) as? [Int]) ?? [])
+        let attempted = Set(((UserDefaults.standard.array(forKey: retriedKey) as? [Int]) ?? []).map { Int64($0) })
         var missing = 0
         for f in files {
             guard let seq = Self.seq(from: f.lastPathComponent) else { continue }
@@ -322,12 +322,12 @@ final class AudioInbox: ObservableObject {
         untranscribed = missing
     }
 
-    static func seq(from name: String) -> Int? {
+    static func seq(from name: String) -> Int64? {
         // seg_1796366430892.aac → 1796366430892
         guard let r = name.range(of: "seg_") else { return nil }
         let rest = name[r.upperBound...]
         let digits = rest.prefix { $0.isNumber }
-        return Int(digits)
+        return Int64(digits)
     }
 
     /// 补转历史音频：逐段跑端侧 ASR，成功就入库并上传服务器
