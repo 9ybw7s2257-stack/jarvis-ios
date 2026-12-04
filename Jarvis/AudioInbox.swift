@@ -272,6 +272,7 @@ final class AudioInbox: ObservableObject, @unchecked Sendable {
                     self.scanUntranscribed()
                 }
             } catch {
+                NSLog("[jarvis] uploadAudioFallback failed: %@", String(describing: error))
                 await MainActor.run {
                     self.lastUploadError = "音频兜底上传失败：" + error.localizedDescription
                     self.uploadNote = "识别失败 + 上传失败，20 秒后重试"

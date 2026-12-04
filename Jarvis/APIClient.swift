@@ -1,4 +1,5 @@
 import Foundation
+import os
 
 enum APIError: LocalizedError {
     case badURL
@@ -28,6 +29,7 @@ struct APIClient {
 
     /// 上次请求成功的地址（进程内缓存）
     static var lastGood: String?
+    private static let log = Logger(subsystem: "com.jarvis.api", category: "http")
 
     init(server: String, token: String, backup: String = "", timeout: TimeInterval = 15) {
         self.server = server.trimmedTrailingSlash
@@ -64,14 +66,20 @@ struct APIClient {
             do {
                 let (data, resp) = try await URLSession.shared.data(for: req)
                 if let http = resp as? HTTPURLResponse, !(200..<300).contains(http.statusCode) {
-                    // 服务端明确拒绝：不再换地址
+                    Self.log.error("HTTP \(http.statusCode) \(method, privacy: .public) \(path, privacy: .public) body=\(String(data: data.prefix(200), encoding: .utf8) ?? "", privacy: .public)")
                     throw APIError.http(http.statusCode, String(data: data, encoding: .utf8) ?? "")
                 }
                 Self.lastGood = base
+                Self.log.notice("OK \(method, privacy: .public) \(path, privacy: .public) via \(base, privacy: .public)")
                 return (data, resp)
             } catch let e as APIError {
                 throw e
             } catch {
+                if let e = error as? URLError {
+                    Self.log.error("FAIL \(method, privacy: .public) \(path, privacy: .public) \(base, privacy: .public) code=\(e.code.rawValue)")
+                } else {
+                    Self.log.error("FAIL \(method, privacy: .public) \(path, privacy: .public) \(String(describing: error), privacy: .public)")
+                }
                 lastError = error
                 continue
             }
