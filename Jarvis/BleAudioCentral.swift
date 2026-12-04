@@ -371,6 +371,10 @@ extension BleAudioCentral: CBCentralManagerDelegate {
 
     func centralManager(_ central: CBCentralManager, didConnect peripheral: CBPeripheral) {
         state = "已连接，找服务…"
+        // 关键：新连接必须清掉旧句柄，否则 setNotifyValue 打到上次的特征上，
+        // 手表端永远收不到订阅 → 手机显示"已连接·状态超时"（2026-12-04 实测）
+        tx = nil
+        ctrl = nil
         peripheral.delegate = self
         peripheral.discoverServices([Self.serviceUUID])
         // 3 秒还没拿到特征 → 说明这次连接是"半死"的，断开重来
@@ -447,6 +451,23 @@ extension BleAudioCentral: CBPeripheralDelegate {
         state = "已订阅"
         requestStatus()
         startWatchdog()
+    }
+
+    func peripheral(_ peripheral: CBPeripheral, didUpdateNotificationStateFor characteristic: CBCharacteristic,
+                    error: Error?) {
+        if let error {
+            print("[ble] subscribe failed: \(error.localizedDescription)")
+            retryStep = min(retryStep + 1, 4)
+            central.cancelPeripheralConnection(peripheral)
+            return
+        }
+        if characteristic.isNotifying {
+            state = "已订阅"
+        } else {
+            // 明明连上却没订上 → 立刻重来
+            retryStep = min(retryStep + 1, 4)
+            central.cancelPeripheralConnection(peripheral)
+        }
     }
 
     func peripheral(_ peripheral: CBPeripheral, didUpdateValueFor characteristic: CBCharacteristic,
