@@ -76,6 +76,7 @@ final class BleAudioCentral: NSObject, ObservableObject {
         // 但 GATT 句柄已失效，导致永远不触发订阅 → 手机显示"已连接·状态超时"。
         // 这里主动断开，让下面重新扫描 → 全新连接 → 完整发现 + 订阅。
         if let p = peripheral, p.state == .connected {
+            logEvent("stale connected link -> cancel")
             print("[ble] stale connected link, cancel first")
             tx = nil
             ctrl = nil
@@ -459,7 +460,7 @@ extension BleAudioCentral: CBCentralManagerDelegate {
     func centralManager(_ central: CBCentralManager, didConnect peripheral: CBPeripheral) {
         blePhase = "discovering"
         stepDeadline = Date().addingTimeInterval(6)
-        logEvent("didConnect")
+        logEvent("didConnect p.state=\(peripheral.state.rawValue)")
         state = "已连接，找服务…"
         // 关键：新连接必须清掉旧句柄，否则 setNotifyValue 打到上次的特征上，
         // 手表端永远收不到订阅 → 手机显示"已连接·状态超时"（2026-12-04 实测）
@@ -556,12 +557,20 @@ extension BleAudioCentral: CBPeripheralDelegate {
 
     func peripheral(_ peripheral: CBPeripheral, didUpdateNotificationStateFor characteristic: CBCharacteristic,
                     error: Error?) {
+        logEvent("notifyState notifying=\(characteristic.isNotifying) err=\((error as NSError?)?.code ?? 0)")
         if let error {
             print("[ble] subscribe failed: \(error.localizedDescription)")
+            // 先重试一次订阅（很多情况是瞬时错误）
+            if subscribeRetry < 2 {
+                subscribeRetry += 1
+                peripheral.setNotifyValue(true, for: characteristic)
+                return
+            }
             retryStep = min(retryStep + 1, 4)
             central.cancelPeripheralConnection(peripheral)
             return
         }
+        subscribeRetry = 0
         if characteristic.isNotifying {
             blePhase = "ready"
             stepDeadline = nil
