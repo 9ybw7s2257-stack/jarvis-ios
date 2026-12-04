@@ -12,12 +12,12 @@ struct DevicesView: View {
         ble.state.contains("订阅") || ble.state.contains("已连接")
     }
     private var linkText: String {
-        if ble.state.contains("订阅") { return ble.isFresh ? "已连接" : "状态超时" }
+        if ble.blePhase == "ready" { return ble.isFresh ? "已连接" : "状态超时" }
         if ble.state.contains("已断开") { return "已断开" }
         return ble.state
     }
     private var linkColor: Color {
-        if ble.state.contains("订阅") { return ble.isFresh ? .green : .orange }
+        if ble.blePhase == "ready" { return ble.isFresh ? .green : .orange }
         return .red
     }
 
