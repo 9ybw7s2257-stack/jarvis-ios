@@ -97,6 +97,12 @@ struct DevicesView: View {
         .clipShape(RoundedRectangle(cornerRadius: DS.cardRadius, style: .continuous))
     }
 
+    private func hhmmSS(_ d: Date) -> String {
+        let f = DateFormatter()
+        f.dateFormat = "HH:mm:ss"
+        return f.string(from: d)
+    }
+
     private var statusCard: some View {
         VStack(spacing: 12) {
             statRow("电量", ble.watchBattery >= 0 ? "\(ble.watchBattery)%" : "—")
@@ -108,6 +114,8 @@ struct DevicesView: View {
             statRow("手机补传", inbox.uploadNote.isEmpty ? (inbox.pending > 0 ? "\(inbox.pending) 段待传" : "已同步") : inbox.uploadNote)
             Divider()
             statRow("最近同步", ble.isFresh ? "刚刚" : "超时")
+            Divider()
+            statRow("已收到录音", inbox.lastSyncedAt.map { hhmmSS($0) } ?? "—")
         }
         .padding(16)
         .frame(maxWidth: .infinity, alignment: .leading)

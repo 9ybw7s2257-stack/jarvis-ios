@@ -76,6 +76,48 @@ struct APIClient {
         throw lastError
     }
 
+    /// 上传音频文件（端侧 ASR 失败时兜底，让服务器转写）
+    func postMultipart(_ path: String, fileURL: URL, fields: [String: String]) async throws -> Data {
+        let boundary = "----jarvis\(Int(Date().timeIntervalSince1970))"
+        var body = Data()
+        for (k, v) in fields {
+            body.append("--\(boundary)\r\n".data(using: .utf8)!)
+            body.append("Content-Disposition: form-data; name=\"\(k)\"\r\n\r\n".data(using: .utf8)!)
+            body.append("\(v)\r\n".data(using: .utf8)!)
+        }
+        let fileData = try Data(contentsOf: fileURL)
+        let ext = fileURL.pathExtension.isEmpty ? "aac" : fileURL.pathExtension
+        body.append("--\(boundary)\r\n".data(using: .utf8)!)
+        body.append("Content-Disposition: form-data; name=\"file\"; filename=\"seg.\(ext)\"\r\n".data(using: .utf8)!)
+        body.append("Content-Type: audio/\(ext)\r\n\r\n".data(using: .utf8)!)
+        body.append(fileData)
+        body.append("\r\n--\(boundary)--\r\n".data(using: .utf8)!)
+
+        var lastError: Error = APIError.badURL
+        for base in candidates() {
+            var req = URLRequest(url: try mkurl(base, path))
+            req.httpMethod = "POST"
+            req.timeoutInterval = 60
+            req.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+            req.setValue("multipart/form-data; boundary=\(boundary)", forHTTPHeaderField: "Content-Type")
+            req.httpBody = body
+            do {
+                let (data, resp) = try await URLSession.shared.data(for: req)
+                if let http = resp as? HTTPURLResponse, !(200..<300).contains(http.statusCode) {
+                    throw APIError.http(http.statusCode, String(data: data, encoding: .utf8) ?? "")
+                }
+                Self.lastGood = base
+                return data
+            } catch let e as APIError {
+                throw e
+            } catch {
+                lastError = error
+                continue
+            }
+        }
+        throw lastError
+    }
+
     func get<T: Decodable>(_ path: String, as type: T.Type) async throws -> T {
         let (data, _) = try await send(path)
         do { return try JSONDecoder().decode(T.self, from: data) }
