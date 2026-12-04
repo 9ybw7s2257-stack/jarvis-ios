@@ -371,8 +371,27 @@ extension BleAudioCentral: CBCentralManagerDelegate {
         watchRecording = false
         watchQueue = 0
         lastStatusAt = nil
-        DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { [weak self] in
-            self?.start()
+        // 更快恢复：有历史 UUID 就直接定向连（省掉 8 秒扫描），连不上再退回扫描
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) { [weak self] in
+            guard let self else { return }
+            if let idStr = UserDefaults.standard.string(forKey: self.lastPeripheralKey),
+               let id = UUID(uuidString: idStr),
+               let p = self.central.retrievePeripherals(withIdentifiers: [id]).first {
+                self.state = "重连手表…"
+                self.peripheral = p
+                p.delegate = self
+                self.central.connect(p, options: nil)
+                // 3 秒还没连上就退回扫描
+                DispatchQueue.main.asyncAfter(deadline: .now() + 3.0) { [weak self] in
+                    guard let self else { return }
+                    if self.peripheral?.state != .connected {
+                        self.peripheral = nil
+                        self.start()
+                    }
+                }
+            } else {
+                self.start()
+            }
         }
     }
 }
