@@ -75,9 +75,13 @@ final class AudioInbox: ObservableObject, @unchecked Sendable {
 
     private func drain() {
         guard let url = queue.first else { return }
-        asr.transcribe(fileURL: url) { [weak self] text in
+        asr.transcribe(fileURL: url) { [weak self] outcome in
             guard let self else { return }
-            self.finish(url: url, text: text)
+            switch outcome {
+            case .text(let t): self.finish(url: url, text: t)
+            case .empty:       self.finish(url: url, text: nil)
+            case .undecodable: self.finish(url: url, text: nil)   // 新录音：交服务器再试
+            }
         }
     }
 
@@ -387,8 +391,15 @@ final class AudioInbox: ObservableObject, @unchecked Sendable {
                 DispatchQueue.main.async { self.retranscribeNote = "补转历史 \(done)/\(todo.count)…" }
             }
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) {
-            self.asr.transcribe(fileURL: url) { [weak self] text in
+            self.asr.transcribe(fileURL: url) { [weak self] outcome in
                 guard let self else { return }
+                if case .undecodable = outcome {
+                    let seq = Self.seq(from: url.lastPathComponent) ?? 0
+                    self.markAttempted(seq)          // 坏文件：标记后不再重试、不上传
+                    next()
+                    return
+                }
+                let text: String? = { if case .text(let t) = outcome { return t }; return nil }()
                 if let text, !text.isEmpty {
                     let seq = Self.seq(from: url.lastPathComponent) ?? 0
                     let at = Date(timeIntervalSince1970: Double(seq) / 1000)
@@ -397,8 +408,9 @@ final class AudioInbox: ObservableObject, @unchecked Sendable {
                         self.upload(item: item)
                     }
                 } else {
-                    // 端侧失败 → 交服务器
-                    self.uploadAudioFallback(url: url)
+                    // 历史补转：解码成功但没人声 → 标记跳过，别把静音传到服务器刷幻觉
+                    let seq = Self.seq(from: url.lastPathComponent) ?? 0
+                    self.markAttempted(seq)
                 }
                 next()
             }

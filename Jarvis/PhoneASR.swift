@@ -24,8 +24,14 @@ final class PhoneASR {
         }
     }
 
-    /// 把一段 AAC/WAV 转成文字。失败返回 nil（调用方负责兜底上传）。
-    func transcribe(fileURL: URL, completion: @escaping (String?) -> Void) {
+    enum Outcome {
+        case text(String)      // 识别出文字
+        case empty             // 音频能解码，但没人声
+        case undecodable       // 音频本身坏了/格式不支持
+    }
+
+    /// 把一段 AAC/WAV 转成文字；用 Outcome 区分「没声音」和「文件坏了」。
+    func transcribe(fileURL: URL, completion: @escaping (Outcome) -> Void) {
         queue.async {
             while self.busy { Thread.sleep(forTimeInterval: 0.2) }
             self.busy = true
@@ -33,7 +39,8 @@ final class PhoneASR {
             self.log.notice("ASR start \(fileURL.lastPathComponent, privacy: .public) chunks=\(chunks.count)")
             guard !chunks.isEmpty else {
                 self.busy = false
-                completion(nil)
+                self.log.notice("ASR undecodable \(fileURL.lastPathComponent, privacy: .public)")
+                completion(.undecodable)
                 return
             }
             var parts: [String] = []
@@ -43,7 +50,7 @@ final class PhoneASR {
                     self.busy = false
                     let text = parts.joined(separator: " ").trimmingCharacters(in: .whitespacesAndNewlines)
                     self.log.notice("ASR done \(fileURL.lastPathComponent, privacy: .public) chars=\(text.count)")
-                    completion(text.isEmpty ? nil : text)
+                    completion(text.isEmpty ? .empty : .text(text))
                     return
                 }
                 let c = chunks[idx]
