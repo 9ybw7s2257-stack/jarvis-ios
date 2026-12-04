@@ -13,7 +13,7 @@ on:
 
 jobs:
   build:
-    runs-on: macos-15   # macOS 15 (arm64)；macos-13 已退役，macos-15-intel 标签不存在
+        runs-on: macos-14   # macos-15 排队过长，换 14 试试（同为 arm64，免费档）
     steps:
       - uses: actions/checkout@v4
 
