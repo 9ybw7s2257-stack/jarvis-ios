@@ -35,7 +35,15 @@ final class PhoneASR {
         queue.async {
             while self.busy { Thread.sleep(forTimeInterval: 0.2) }
             self.busy = true
-            let chunks = (try? Self.splitToWav(fileURL: fileURL, seconds: 45)) ?? []
+            var chunks = (try? Self.splitToWav(fileURL: fileURL, seconds: 45)) ?? []
+            // AVAudioFile 读不了裸 ADTS(.aac) 时会返回 0 块；先用系统导出成 m4a 再解码，
+            // 否则这些录音会被当成"坏文件"直接跳过（实测下午很多段就是这样丢的）
+            if chunks.isEmpty {
+                if let m4a = try? Self.exportToM4A(fileURL) {
+                    chunks = (try? Self.splitToWav(fileURL: m4a, seconds: 45)) ?? []
+                    try? FileManager.default.removeItem(at: m4a)
+                }
+            }
             self.log.notice("ASR start \(fileURL.lastPathComponent, privacy: .public) chunks=\(chunks.count)")
             guard !chunks.isEmpty else {
                 self.busy = false
@@ -100,6 +108,28 @@ final class PhoneASR {
     /// AVAudioFile 期望的是它自己的 processingFormat（float32 非交错），
     /// 格式不匹配直接触发 AudioToolbox 的 CAVerboseAbort → SIGTRAP（点补转秒退）。
     /// 现在全部按 file.processingFormat 写，不再手工构造 PCM。
+    /// 把系统解不开的音频（裸 ADTS）交给 AVAssetExportSession 转成 m4a
+    static func exportToM4A(_ url: URL) throws -> URL {
+        let asset = AVURLAsset(url: url)
+        guard asset.tracks(withMediaType: .audio).isEmpty == false else {
+            throw NSError(domain: "jarvis.asr", code: 1, userInfo: nil)
+        }
+        let out = FileManager.default.temporaryDirectory
+            .appendingPathComponent("conv_\(UUID().uuidString).m4a")
+        guard let session = AVAssetExportSession(asset: asset, presetName: AVAssetExportPresetAppleM4A) else {
+            throw NSError(domain: "jarvis.asr", code: 2, userInfo: nil)
+        }
+        session.outputURL = out
+        session.outputFileType = .m4a
+        let sem = DispatchSemaphore(value: 0)
+        session.exportAsynchronously { sem.signal() }
+        _ = sem.wait(timeout: .now() + 30)
+        guard session.status == .completed else {
+            throw NSError(domain: "jarvis.asr", code: 3, userInfo: nil)
+        }
+        return out
+    }
+
     static func splitToWav(fileURL: URL, seconds: Double) throws -> [URL] {
         let inFile = try AVAudioFile(forReading: fileURL)
         let inFormat = inFile.processingFormat
