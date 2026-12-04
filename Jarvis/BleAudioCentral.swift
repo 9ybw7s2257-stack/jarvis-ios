@@ -194,11 +194,9 @@ final class BleAudioCentral: NSObject, ObservableObject {
             if self.pollsSinceReply % 4 == 0 {
                 self.requestStatus()
             }
-            // 超过 25 秒一包都没收到 → 说明订阅已失效，直接强制重连（会重新发现+订阅）
-            if let t = self.lastStatusAt, Date().timeIntervalSince(t) < 25 {
-                return
-            }
-            if self.lastStatusAt == nil && Date().timeIntervalSince(self.lastFreshAt) < 25 {
+            // 40 秒内收到过任何数据（状态帧或音频块）就算活着；
+            // 2026-12-04：5 分钟大段在传输时状态帧会被跳过，只按状态帧判断会误杀连接
+            if Date().timeIntervalSince(self.lastDataAt) < 40 {
                 return
             }
             self.lastFreshAt = Date()
