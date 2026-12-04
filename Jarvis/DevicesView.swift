@@ -36,6 +36,7 @@ struct DevicesView: View {
                     onDisconnect: { ble.forceDisconnect() }
                 )
                 statusCard
+                diagCard
                 DSSecondaryButton(title: "重置链路（连不上点这个）", icon: "arrow.triangle.2.circlepath") {
                     ble.resetLink()
                 }
@@ -72,6 +73,28 @@ struct DevicesView: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(DS.heroGradient)
         .clipShape(RoundedRectangle(cornerRadius: 26, style: .continuous))
+    }
+
+    private var diagCard: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack {
+                Text("蓝牙诊断").font(.system(size: 13, weight: .semibold)).foregroundStyle(DS.sub)
+                Spacer()
+                Text(ble.blePhase).font(.system(size: 11)).foregroundStyle(DS.blue)
+            }
+            ForEach(Array(ble.eventLog.suffix(8).reversed()), id: \.self) { line in
+                Text(line)
+                    .font(.system(size: 10, design: .monospaced))
+                    .foregroundStyle(DS.sub)
+            }
+            if ble.eventLog.isEmpty {
+                Text("暂无事件").font(.system(size: 10)).foregroundStyle(DS.sub)
+            }
+        }
+        .padding(14)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Color.white)
+        .clipShape(RoundedRectangle(cornerRadius: DS.cardRadius, style: .continuous))
     }
 
     private var statusCard: some View {

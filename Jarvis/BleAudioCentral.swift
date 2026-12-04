@@ -16,6 +16,11 @@ final class BleAudioCentral: NSObject, ObservableObject {
     static let ctrlUUID = CBUUID(string: "6a4f0103-9c3e-4b1a-9f1e-2b7d5c8e0a01")
 
     @Published var state: String = "未启动"
+    /// 显式阶段：idle/scanning/connecting/discovering/subscribing/ready
+    @Published var blePhase: String = "idle"
+    /// 最近 20 条 BLE 事件（诊断用，App 内可见）
+    @Published var eventLog: [String] = []
+    private var stepDeadline: Date?
     @Published var received: Int = 0
     @Published var watchName: String = ""
     @Published var watchBattery: Int = -1
@@ -81,6 +86,8 @@ final class BleAudioCentral: NSObject, ObservableObject {
             }
             return
         }
+        blePhase = "scanning"
+        logEvent("start scan")
         state = "扫描手表…"
         central.scanForPeripherals(withServices: [Self.serviceUUID],
                                    options: [CBCentralManagerScanOptionAllowDuplicatesKey: true])
@@ -237,6 +244,12 @@ final class BleAudioCentral: NSObject, ObservableObject {
             guard let self else { return }
             guard self.state.contains("订阅") else { return }
             // 手表每 10 秒主动推一次状态，这里只需"隔一段补问一次"避免漏包
+            if let sd = self.stepDeadline, Date() > sd, self.blePhase != "ready" {
+                self.stepDeadline = nil
+                self.logEvent("step timeout in \(self.blePhase)")
+                if let p = self.peripheral { self.central.cancelPeripheralConnection(p) }
+                return
+            }
             if let dl = self.subscribeDeadline, Date() > dl {
                 self.subscribeDeadline = nil
                 print("[ble] subscribe timeout, reset link")
@@ -256,6 +269,15 @@ final class BleAudioCentral: NSObject, ObservableObject {
             self.lastFreshAt = Date()
             self.forceReconnect()
         }
+    }
+
+    private func logEvent(_ s: String) {
+        let f = DateFormatter()
+        f.dateFormat = "HH:mm:ss"
+        let line = f.string(from: Date()) + "  " + s
+        eventLog.append(line)
+        if eventLog.count > 20 { eventLog.removeFirst(eventLog.count - 20) }
+        print("[ble] " + s)
     }
 
     /// 链路是否新鲜：30 秒内收到过任何数据（状态帧或音频块都算）。
@@ -399,6 +421,7 @@ extension BleAudioCentral: CBCentralManagerDelegate {
         }
     }
     func centralManagerDidUpdateState(_ central: CBCentralManager) {
+        logEvent("central state=\(central.state.rawValue)")
         switch central.state {
         case .poweredOn: start()
         case .unauthorized: state = "蓝牙权限被拒（去设置里打开）"
@@ -427,6 +450,9 @@ extension BleAudioCentral: CBCentralManagerDelegate {
     }
 
     func centralManager(_ central: CBCentralManager, didConnect peripheral: CBPeripheral) {
+        blePhase = "discovering"
+        stepDeadline = Date().addingTimeInterval(6)
+        logEvent("didConnect")
         state = "已连接，找服务…"
         // 关键：新连接必须清掉旧句柄，否则 setNotifyValue 打到上次的特征上，
         // 手表端永远收不到订阅 → 手机显示"已连接·状态超时"（2026-12-04 实测）
@@ -453,6 +479,9 @@ extension BleAudioCentral: CBCentralManagerDelegate {
         ctrl = nil
         // 连接一断，状态立刻变成「已断开」，并且清掉手表快照，
         // 避免界面上还挂着上一次的电量/录音状态（2026-12-01 用户要求）
+        blePhase = "idle"
+        stepDeadline = nil
+        logEvent("didDisconnect code=\((error as NSError?)?.code ?? 0)")
         state = "已断开"
         if let err = error as NSError? {
             print("[ble] disconnect code=\(err.code) \(err.localizedDescription)")
@@ -499,6 +528,7 @@ extension BleAudioCentral: CBPeripheralDelegate {
                     error: Error?) {
         for c in service.characteristics ?? [] {
             if c.uuid == Self.txUUID {
+                logEvent("found TX notify=\(c.properties.contains(.notify))")
                 guard c.properties.contains(.notify) else {
                     print("[ble] tx has no notify property -> reconnect")
                     retryStep = min(retryStep + 1, 4)
@@ -526,6 +556,9 @@ extension BleAudioCentral: CBPeripheralDelegate {
             return
         }
         if characteristic.isNotifying {
+            blePhase = "ready"
+            stepDeadline = nil
+            logEvent("subscribed ok")
             subscribeDeadline = nil          // ← 关键：订阅成功就取消看门狗
             discoveryTimer?.invalidate()
             state = "已订阅"
