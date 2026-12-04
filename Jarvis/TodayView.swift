@@ -50,6 +50,7 @@ struct TodayView: View {
                         SkeletonCard(lines: 3)
                         SkeletonCard(lines: 2)
                     }
+                    TodayContextCard()
                     hourlyChart
                     tasksCard
                     keyPointsCard

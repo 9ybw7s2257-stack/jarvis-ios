@@ -4,6 +4,7 @@ import SwiftUI
 struct SettingsView: View {
     @EnvironmentObject var session: Session
     @State private var me: MePayload?
+    @StateObject private var notify = NotifyCenter()
 
     var body: some View {
         ScrollView {
@@ -17,6 +18,7 @@ struct SettingsView: View {
                 cardGroup("服务器") {
                     row("地址", session.server)
                 }
+                notifyGroup
                 cardGroup("关于") {
                     row("版本", "0.7.4")
                     Divider()
@@ -47,6 +49,34 @@ struct SettingsView: View {
         .background(DS.canvas)
         .task {
             me = try? await session.api().get("/v1/me", as: MePayload.self)
+        }
+    }
+
+    private var notifyGroup: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("通知与权限")
+                .font(.system(size: 12, weight: .semibold))
+                .foregroundStyle(DS.sub)
+                .padding(.leading, 4)
+            VStack(spacing: 12) {
+                HStack {
+                    Text("通知权限").font(.system(size: 14)).foregroundStyle(DS.ink)
+                    Spacer()
+                    Text(notify.authorized ? "已允许" : "未允许")
+                        .font(.system(size: 14)).foregroundStyle(notify.authorized ? .green : .red)
+                }
+                DSPrimaryButton(title: "请求通知权限", icon: "bell") {
+                    Task { await notify.requestAuth() }
+                }
+                DSSecondaryButton(title: "30 秒后测试提醒", icon: "timer") {
+                    notify.schedule(after: 30, title: "JARVIS 提醒", body: "这是一条测试提醒")
+                }
+            }
+            .padding(16)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(Color.white)
+            .clipShape(RoundedRectangle(cornerRadius: DS.cardRadius, style: .continuous))
+            .shadow(color: Color.black.opacity(0.04), radius: 8, y: 3)
         }
     }
 
