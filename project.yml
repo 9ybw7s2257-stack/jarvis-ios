@@ -27,6 +27,8 @@ targets:
         excludes:
           - "Info.plist"
           - "Jarvis.entitlements"
+      - path: Jarvis/Models
+        buildPhase: resources
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.houmingzhan.jarvis
@@ -35,9 +37,6 @@ targets:
         GENERATE_INFOPLIST_FILE: NO
         CODE_SIGN_ENTITLEMENTS: Jarvis/Jarvis.entitlements
         TARGETED_DEVICE_FAMILY: "1"
-    sources:
-      - path: Jarvis/Models
-        buildPhase: resources
     dependencies:
       - package: SherpaOnnx
         product: sherpa-onnx
