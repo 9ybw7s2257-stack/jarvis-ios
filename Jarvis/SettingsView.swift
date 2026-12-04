@@ -78,6 +78,9 @@ struct SettingsView: View {
                 DSSecondaryButton(title: "立即提交后台刷新请求", icon: "arrow.clockwise") {
                     BackgroundRefresh.schedule()
                 }
+                Text("包内后台模式：" + bundleModes)
+                    .font(.system(size: 10))
+                    .foregroundStyle(DS.sub)
                 if BackgroundRefresh.lastError.isEmpty == false {
                     Text("提交失败：" + BackgroundRefresh.lastError)
                         .font(.system(size: 10))
@@ -103,6 +106,13 @@ struct SettingsView: View {
             .background(Color.white)
             .clipShape(RoundedRectangle(cornerRadius: DS.cardRadius, style: .continuous))
         }
+    }
+
+    /// 读打包进 App 的 Info.plist，确认 UIBackgroundModes 真的进去了
+    private var bundleModes: String {
+        let modes = Bundle.main.object(forInfoDictionaryKey: "UIBackgroundModes") as? [String] ?? []
+        let ids = Bundle.main.object(forInfoDictionaryKey: "BGTaskSchedulerPermittedIdentifiers") as? [String] ?? []
+        return (modes.isEmpty ? "无" : modes.joined(separator: ",")) + " ｜ BGTask:" + (ids.isEmpty ? "无" : "\(ids.count)个")
     }
 
     private var audioGroup: some View {
