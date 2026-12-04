@@ -485,15 +485,7 @@ extension BleAudioCentral: CBCentralManagerDelegate {
         peripheral.delegate = self
         peripheral.discoverServices([Self.serviceUUID])
         // 3 秒还没拿到特征 → 说明这次连接是"半死"的，断开重来
-        discoveryTimer?.invalidate()
-        discoveryTimer = Timer.scheduledTimer(withTimeInterval: 3, repeats: false) { [weak self] _ in
-            guard let self else { return }
-            if self.ctrl == nil || self.tx == nil {
-                print("[ble] discovery timeout, reconnect")
-                self.retryStep = min(self.retryStep + 1, 4)
-                self.central.cancelPeripheralConnection(peripheral)
-            }
-        }
+        // 2026-12-04：3 秒服务发现看门狗会误杀（iOS 有时 4-5 秒才回调），交给 stepDeadline(6s)
     }
 
     func centralManager(_ central: CBCentralManager, didDisconnectPeripheral peripheral: CBPeripheral,
@@ -543,6 +535,7 @@ extension BleAudioCentral: CBCentralManagerDelegate {
 
 extension BleAudioCentral: CBPeripheralDelegate {
     func peripheral(_ peripheral: CBPeripheral, didDiscoverServices error: Error?) {
+        logEvent("didDiscoverServices err=\((error as NSError?)?.code ?? 0) svc=\(peripheral.services?.count ?? 0)")
         for s in peripheral.services ?? [] where s.uuid == Self.serviceUUID {
             peripheral.discoverCharacteristics([Self.txUUID, Self.ctrlUUID], for: s)
         }
@@ -550,6 +543,7 @@ extension BleAudioCentral: CBPeripheralDelegate {
 
     func peripheral(_ peripheral: CBPeripheral, didDiscoverCharacteristicsFor service: CBService,
                     error: Error?) {
+        logEvent("didDiscoverChars err=\((error as NSError?)?.code ?? 0) n=\(service.characteristics?.count ?? 0)")
         for c in service.characteristics ?? [] {
             if c.uuid == Self.txUUID {
                 logEvent("found TX notify=\(c.properties.contains(.notify))")
