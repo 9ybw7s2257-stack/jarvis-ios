@@ -40,8 +40,8 @@ struct RootView: View {
         }
         .onChange(of: scenePhase) { phase in
             if phase == .active {
-                ble.forceReconnect()
-                ble.recoverIfStale()
+                // 只有链路确实不新鲜才重连；否则切页面/回前台会把好的连接掐掉
+                if !ble.isFresh { ble.forceReconnect() }
             }
         }
         .environmentObject(inbox)

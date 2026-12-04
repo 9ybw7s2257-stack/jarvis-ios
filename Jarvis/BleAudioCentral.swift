@@ -286,7 +286,8 @@ final class BleAudioCentral: NSObject, ObservableObject {
             }
             // 40 秒内收到过任何数据（状态帧或音频块）就算活着；
             // 2026-12-04：5 分钟大段在传输时状态帧会被跳过，只按状态帧判断会误杀连接
-            if Date().timeIntervalSince(self.lastDataAt) < 40 {
+            // 放宽到 90 秒：后台/锁屏时 iOS 会节流回调，40 秒会误判断线
+            if Date().timeIntervalSince(self.lastDataAt) < 90 {
                 return
             }
             self.lastFreshAt = Date()
