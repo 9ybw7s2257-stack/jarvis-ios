@@ -22,7 +22,7 @@ struct SettingsView: View {
                 audioGroup
                 notifyGroup
                 cardGroup("关于") {
-                    row("版本", "0.7.4")
+                    row("版本", appVersionText)
                     Divider()
                     row("数据", "文字默认存服务器，音频存手机")
                 }
@@ -171,6 +171,12 @@ struct SettingsView: View {
             .clipShape(RoundedRectangle(cornerRadius: DS.cardRadius, style: .continuous))
             .shadow(color: Color.black.opacity(0.04), radius: 8, y: 3)
         }
+    }
+
+    private var appVersionText: String {
+        let v = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "?"
+        let b = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "?"
+        return v + " (" + b + ")"
     }
 
     private var hero: some View {
