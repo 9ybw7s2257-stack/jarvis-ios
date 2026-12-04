@@ -173,21 +173,28 @@ final class BleAudioCentral: NSObject, ObservableObject {
     }
 
     func recreateCentral() {
+        logEvent("recreateCentral")
         if let p = peripheral {
             central.cancelPeripheralConnection(p)
         }
-        central.delegate = nil
+        let old = central
+        central = nil
+        old?.delegate = nil
         tx = nil
         ctrl = nil
         peripheral = nil
         subscribeDeadline = nil
+        stepDeadline = nil
         discoveryTimer?.invalidate()
         retryTimer?.invalidate()
         watchdog?.invalidate()
+        blePhase = "idle"
         state = "重建蓝牙栈…"
-        central = CBCentralManager(delegate: self, queue: .main)
-        DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) { [weak self] in
-            self?.start()
+        // 等 2 秒让旧链路真正断开，再新建（立刻新建会导致"旧链路占着设备，新中心永远扫不到"）
+        DispatchQueue.main.asyncAfter(deadline: .now() + 2.0) { [weak self] in
+            guard let self else { return }
+            self.central = CBCentralManager(delegate: self, queue: .main,
+                                            options: [CBCentralManagerOptionRestoreIdentifierKey: "jarvis.central"])
         }
     }
 

@@ -41,10 +41,6 @@ struct RootView: View {
         .onChange(of: scenePhase) { phase in
             if phase == .active {
                 ble.forceReconnect()
-                // 10 秒后仍无数据 → 只重建一次（避免无限重建导致完全连不上）
-                DispatchQueue.main.asyncAfter(deadline: .now() + 10) {
-                    if !ble.isFresh { ble.recreateCentralOnce() }
-                }
             }
         }
         .environmentObject(inbox)
