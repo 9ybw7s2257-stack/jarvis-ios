@@ -23,8 +23,7 @@ final class ParaformerASR {
             failed = true
             return false
         }
-        var pf = sherpaOnnxOfflineParaformerModelConfig()
-        pf.model = onnx.path
+        let pf = sherpaOnnxOfflineParaformerModelConfig(model: onnx.path)
         var mc = sherpaOnnxOfflineModelConfig(tokens: tokens.path, paraformer: pf, numThreads: 2)
         mc.debug = 0
         var cfg = sherpaOnnxOfflineRecognizerConfig(featConfig: sherpaOnnxFeatureConfig(), modelConfig: mc)
