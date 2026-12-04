@@ -95,10 +95,16 @@ struct DevicesView: View {
                 Text("\(inbox.todayCount) 句").font(.system(size: 22, weight: .bold)).foregroundStyle(DS.ink)
             }
             Spacer()
-            DSSecondaryButton(title: "补拉历史", icon: "arrow.down.circle") {
-                Task { await inbox.backfill(days: 7) }
+            HStack(spacing: 8) {
+                DSPrimaryButton(title: "立即切片", icon: "scissors") {
+                    ble.requestFlushNow()
+                }
+                .frame(width: 120)
+                DSSecondaryButton(title: "补拉历史", icon: "arrow.down.circle") {
+                    Task { await inbox.backfill(days: 7) }
+                }
+                .frame(width: 120)
             }
-            .frame(width: 130)
         }
         .padding(16)
         .frame(maxWidth: .infinity, alignment: .leading)

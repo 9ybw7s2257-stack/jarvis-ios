@@ -194,6 +194,16 @@ final class BleAudioCentral: NSObject, ObservableObject {
         return Date().timeIntervalSince(lastDataAt) < 30
     }
 
+    /// 让手表立刻把当前这段切出来上传（用户想马上回看）
+    func requestFlushNow() {
+        guard let p = peripheral, let c = ctrl else { return }
+        let obj: [String: Any] = ["t": "flush"]
+        if let d = try? JSONSerialization.data(withJSONObject: obj),
+           let s = String(data: d, encoding: .utf8) {
+            p.writeValue(s.data(using: .utf8)!, for: c, type: .withResponse)
+        }
+    }
+
     /// 远程改手表设置：立即切片上传
     func setWatchImmediate(_ on: Bool) {
         guard let p = peripheral, let c = ctrl else { return }
