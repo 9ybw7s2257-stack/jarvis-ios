@@ -170,6 +170,17 @@ final class BleAudioCentral: NSObject, ObservableObject {
     /// 重建整个 CBCentralManager：清掉 iOS 内部的连接/GATT 缓存（僵尸链路唯一可靠解法）
     private var lastRecreateAt = Date(timeIntervalSince1970: 0)
 
+    /// 从后台回到前台后调用：6 秒内没有数据就重建一次蓝牙栈（60 秒节流）
+    func recoverIfStale() {
+        DispatchQueue.main.asyncAfter(deadline: .now() + 6) { [weak self] in
+            guard let self else { return }
+            if !self.isFresh {
+                self.logEvent("stale after background -> recreate")
+                self.recreateCentralOnce()
+            }
+        }
+    }
+
     /// 带节流的重建：60 秒内最多一次，避免"重建→连不上→再重建"的死循环
     func recreateCentralOnce() {
         if Date().timeIntervalSince(lastRecreateAt) < 60 { return }
