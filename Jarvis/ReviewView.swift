@@ -7,6 +7,7 @@ import SwiftUI
 /// 现在全部拍平成 List + NavigationLink，子视图独立成 struct。
 struct ReviewView: View {
     @EnvironmentObject var session: Session
+    @EnvironmentObject var inbox: AudioInbox
 
     @State private var day: String = ReviewHelper.today()
     @State private var notes: [NoteItem] = []
@@ -15,11 +16,19 @@ struct ReviewView: View {
     @State private var total = 0
     @State private var loading = false
     @State private var errorText: String?
+    @State private var offline = false
 
     var body: some View {
         NavigationStack {
             List {
                 dateRow
+                if offline {
+                    Section {
+                        Text("离线模式 · 显示手机本地副本（不含服务器小结）")
+                            .font(.footnote)
+                            .foregroundStyle(.orange)
+                    }
+                }
                 if let msg = errorText {
                     Section { Text(msg).font(.footnote).foregroundStyle(.red) }
                 }
@@ -167,9 +176,20 @@ struct ReviewView: View {
         let api = session.api()
 
         let notesResp = try? await api.get("/v1/rec/notes?day=\(day)", as: NotesResponse.self)
-        notes = notesResp?.notes ?? []
-
         let segResp = try? await api.get("/v1/rec/segments?day=\(day)&limit=500", as: SegmentsResponse.self)
+
+        // 服务器不通（断网/服务挂）→ 回退到手机本地副本，保证"回顾"永远能看
+        if notesResp == nil && segResp == nil {
+            offline = true
+            notes = []
+            segments = localSegments()
+            total = segments.count
+            review = nil
+            errorText = segments.isEmpty ? "离线，且本地没有这一天的记录" : nil
+            return
+        }
+        offline = false
+        notes = notesResp?.notes ?? []
         segments = segResp?.segments ?? []
         total = segResp?.total ?? segments.count
 
@@ -183,6 +203,15 @@ struct ReviewView: View {
             review = retry
             errorText = retry == nil ? "生成失败，稍后再试" : nil
         }
+    }
+
+    /// 本地副本：手机收到的转写（不依赖手表连接、不依赖网络）
+    private func localSegments() -> [SegmentItem] {
+        let f = DateFormatter()
+        f.dateFormat = "yyyy-MM-dd"
+        let wanted = day
+        return inbox.items(onDay: wanted)
+            .map { SegmentItem(seq: $0.seq, startedAt: ISO8601DateFormatter().string(from: $0.at), text: $0.text) }
     }
 
     private func build() async {

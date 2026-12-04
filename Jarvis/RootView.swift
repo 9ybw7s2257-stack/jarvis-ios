@@ -28,6 +28,7 @@ struct RootView: View {
                 ble.forceReconnect()
             }
         }
+        .environmentObject(inbox)
         .task {
             speechOK = await PhoneASR.requestAuth()
             inbox.configure(api: session.api())

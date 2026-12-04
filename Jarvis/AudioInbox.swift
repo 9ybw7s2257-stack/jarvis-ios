@@ -184,6 +184,14 @@ final class AudioInbox: ObservableObject {
         syncedCount = items.filter { $0.uploaded }.count
     }
 
+    /// 按天取本地副本（回顾页离线回退用）
+    func items(onDay day: String) -> [TranscriptStore.Item] {
+        let f = DateFormatter()
+        f.dateFormat = "yyyy-MM-dd"
+        f.timeZone = .current
+        return store.items.filter { f.string(from: $0.at) == day }.sorted { $0.at < $1.at }
+    }
+
     func todayItems() -> [TranscriptStore.Item] {
         store.items.filter { Calendar.current.isDateInToday($0.at) }
     }
