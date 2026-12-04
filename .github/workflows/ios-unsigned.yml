@@ -13,7 +13,7 @@ on:
 
 jobs:
   build:
-            runs-on: macos-15   # 免费档只有 arm64 macOS-15 可用；macos-13 退役、macos-14/15-intel 分不到机器
+    runs-on: macos-15
     steps:
       - uses: actions/checkout@v4
 
