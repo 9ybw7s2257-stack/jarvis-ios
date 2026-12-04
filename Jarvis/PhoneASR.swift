@@ -76,72 +76,87 @@ final class PhoneASR {
 
     // MARK: - 解码 + 切片
 
-    /// 用 AVAudioFile 读（原生支持 AAC/ADTS/WAV），转 16k 单声道 PCM WAV，按秒切块
+    /// 用 AVAudioFile 读（原生支持 AAC/ADTS/WAV），转 16k 单声道，按 45 秒切片。
+    ///
+    /// 2026-12-04 修崩溃：上一版手工 memcpy 到 int16 交错缓冲再写 WAV，
+    /// AVAudioFile 期望的是它自己的 processingFormat（float32 非交错），
+    /// 格式不匹配直接触发 AudioToolbox 的 CAVerboseAbort → SIGTRAP（点补转秒退）。
+    /// 现在全部按 file.processingFormat 写，不再手工构造 PCM。
     static func splitToWav(fileURL: URL, seconds: Double) throws -> [URL] {
         let inFile = try AVAudioFile(forReading: fileURL)
         let inFormat = inFile.processingFormat
-        let totalFrames = AVAudioFrameCount(inFile.length)
+        let totalFrames = inFile.length
         guard totalFrames > 0 else { return [] }
 
-        guard let outFormat = AVAudioFormat(commonFormat: .pcmFormatInt16,
-                                            sampleRate: 16000,
-                                            channels: 1,
-                                            interleaved: true) else { return [] }
-        guard let converter = AVAudioConverter(from: inFormat, to: outFormat) else { return [] }
+        guard let target = AVAudioFormat(commonFormat: .pcmFormatFloat32,
+                                        sampleRate: 16000,
+                                        channels: 1,
+                                        interleaved: false),
+              let converter = AVAudioConverter(from: inFormat, to: target) else { return [] }
 
         let dir = FileManager.default.temporaryDirectory.appendingPathComponent("jarvis-asr", isDirectory: true)
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        let outSettings: [String: Any] = [
+            AVFormatIDKey: kAudioFormatLinearPCM,
+            AVSampleRateKey: 16000,
+            AVNumberOfChannelsKey: 1,
+            AVLinearPCMBitDepthKey: 16,
+            AVLinearPCMIsFloatKey: false,
+            AVLinearPCMIsBigEndianKey: false
+        ]
 
-        let framesPerChunk = AVAudioFrameCount(Double(16000) * seconds)
         var urls: [URL] = []
-        var chunkIndex = 0
+        var outFile: AVAudioFile?
+        var framesInFile: AVAudioFramePosition = 0
+        let framesPerChunk = AVAudioFramePosition(16000 * seconds)
 
-        // 一次性读入（单段最长 5 分钟，16k 单声道约 9.6MB，可接受）
-        guard let inBuf = AVAudioPCMBuffer(pcmFormat: inFormat, frameCapacity: totalFrames) else { return [] }
-        try inFile.read(into: inBuf)
+        while inFile.framePosition < totalFrames {
+            let remain = AVAudioFrameCount(min(Double(totalFrames - inFile.framePosition),
+                                               Double(inFormat.sampleRate * 2)))
+            guard remain > 0,
+                  let inBuf = AVAudioPCMBuffer(pcmFormat: inFormat, frameCapacity: remain) else { break }
+            try inFile.read(into: inBuf, frameCount: remain)
+            if inBuf.frameLength == 0 { break }
 
-        // 转成目标格式
-        let ratio = 16000.0 / inFormat.sampleRate
-        let outCapacity = AVAudioFrameCount(Double(totalFrames) * ratio) + 4096
-        guard let outBuf = AVAudioPCMBuffer(pcmFormat: outFormat, frameCapacity: outCapacity) else { return [] }
-        var supplied = false
-        var convError: NSError?
-        let status = converter.convert(to: outBuf, error: &convError) { _, outStatus in
-            if supplied {
-                outStatus.pointee = .noDataNow
-                return nil
+            let outCap = AVAudioFrameCount(Double(inBuf.frameLength) * 16000 / inFormat.sampleRate) + 1024
+            guard let conv = AVAudioPCMBuffer(pcmFormat: target, frameCapacity: outCap) else { break }
+            var supplied = false
+            var convError: NSError?
+            converter.convert(to: conv, error: &convError) { _, status in
+                if supplied {
+                    status.pointee = .noDataNow
+                    return nil
+                }
+                supplied = true
+                status.pointee = .haveData
+                return inBuf
             }
-            supplied = true
-            outStatus.pointee = .haveData
-            return inBuf
-        }
-        guard status != .error, outBuf.frameLength > 0 else { return [] }
+            if let e = convError { throw e }
+            guard conv.frameLength > 0 else { continue }
 
-        // 按块写 WAV
-        var offset: AVAudioFrameCount = 0
-        while offset < outBuf.frameLength {
-            let remain = outBuf.frameLength - offset
-            let take = min(framesPerChunk, remain)
-            guard let slice = AVAudioPCMBuffer(pcmFormat: outFormat, frameCapacity: take) else { break }
-            slice.frameLength = take
-            if let dst = slice.int16ChannelData?[0], let src = outBuf.int16ChannelData?[0] {
-                memcpy(dst, src + Int(offset), Int(take) * MemoryLayout<Int16>.size)
+            var offset: AVAudioFrameCount = 0
+            while offset < conv.frameLength {
+                if outFile == nil || framesInFile >= framesPerChunk {
+                    let url = dir.appendingPathComponent("chunk_\(urls.count)_\(Int(Date().timeIntervalSince1970)).wav")
+                    outFile = try AVAudioFile(forWriting: url, settings: outSettings)
+                    urls.append(url)
+                    framesInFile = 0
+                }
+                guard let f = outFile else { break }
+                let writeFormat = f.processingFormat
+                let take = min(conv.frameLength - offset, AVAudioFrameCount(max(0, framesPerChunk - framesInFile)))
+                guard take > 0, let slice = AVAudioPCMBuffer(pcmFormat: writeFormat, frameCapacity: take) else { break }
+                slice.frameLength = take
+                let chCount = Int(min(writeFormat.channelCount, target.channelCount))
+                for ch in 0..<chCount {
+                    if let src = conv.floatChannelData?[ch], let dst = slice.floatChannelData?[ch] {
+                        memcpy(dst, src.advanced(by: Int(offset)), Int(take) * MemoryLayout<Float>.size)
+                    }
+                }
+                try f.write(from: slice)
+                framesInFile += AVAudioFramePosition(take)
+                offset += take
             }
-            let url = dir.appendingPathComponent("chunk_\(chunkIndex)_\(Int(Date().timeIntervalSince1970)).wav")
-            let settings: [String: Any] = [
-                AVFormatIDKey: kAudioFormatLinearPCM,
-                AVSampleRateKey: 16000,
-                AVNumberOfChannelsKey: 1,
-                AVLinearPCMBitDepthKey: 16,
-                AVLinearPCMIsFloatKey: false,
-                AVLinearPCMIsBigEndianKey: false
-            ]
-            if let outFile = try? AVAudioFile(forWriting: url, settings: settings) {
-                try? outFile.write(from: slice)
-                urls.append(url)
-                chunkIndex += 1
-            }
-            offset += take
         }
         return urls
     }
