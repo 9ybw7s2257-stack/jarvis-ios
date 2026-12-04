@@ -11,6 +11,8 @@ import SwiftUI
 /// 低电量模式也会抑制。这里只做「补传 + 补拉」，不指望它保活。
 enum BackgroundRefresh {
     static let taskID = "com.houmingzhan.jarvis.refresh"
+    /// 最近一次提交失败原因（设置页展示，定位"为什么没有后台刷新开关"）
+    static var lastError: String = ""
 
     /// 在 App 启动时调用（JarvisApp.init）
     static func register() {
@@ -55,7 +57,8 @@ enum BackgroundRefresh {
         do {
             try BGTaskScheduler.shared.submit(req)
         } catch {
-            // 模拟器/未开启时常见，忽略
+            lastError = String(describing: error)
+            print("[bg] submit failed: \(error)")
         }
     }
 

@@ -75,6 +75,14 @@ struct SettingsView: View {
                 DSSecondaryButton(title: "打开系统设置", icon: "gear") {
                     BackgroundRefresh.openSettings()
                 }
+                DSSecondaryButton(title: "立即提交后台刷新请求", icon: "arrow.clockwise") {
+                    BackgroundRefresh.schedule()
+                }
+                if BackgroundRefresh.lastError.isEmpty == false {
+                    Text("提交失败：" + BackgroundRefresh.lastError)
+                        .font(.system(size: 10))
+                        .foregroundStyle(.orange)
+                }
                 Divider()
                 Toggle(isOn: Binding(
                     get: { immediateUpload },

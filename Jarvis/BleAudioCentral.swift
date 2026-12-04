@@ -39,6 +39,7 @@ final class BleAudioCentral: NSObject, ObservableObject {
     private var lastForceAt = Date(timeIntervalSince1970: 0)
     /// 连续失败次数 → 退避 1/2/4/8 秒（豆包建议：不要死循环轰炸 iOS 连接限制）
     private var retryStep = 0
+    private var discoveryTimer: Timer?
     private var pollsSinceReply = 0
     private var missedPolls = 0
 
@@ -374,6 +375,16 @@ extension BleAudioCentral: CBCentralManagerDelegate {
         state = "已连接，找服务…"
         peripheral.delegate = self
         peripheral.discoverServices([Self.serviceUUID])
+        // 3 秒还没拿到特征 → 说明这次连接是"半死"的，断开重来
+        discoveryTimer?.invalidate()
+        discoveryTimer = Timer.scheduledTimer(withTimeInterval: 3, repeats: false) { [weak self] _ in
+            guard let self else { return }
+            if self.ctrl == nil || self.tx == nil {
+                print("[ble] discovery timeout, reconnect")
+                self.retryStep = min(self.retryStep + 1, 4)
+                self.central.cancelPeripheralConnection(peripheral)
+            }
+        }
     }
 
     func centralManager(_ central: CBCentralManager, didDisconnectPeripheral peripheral: CBPeripheral,
