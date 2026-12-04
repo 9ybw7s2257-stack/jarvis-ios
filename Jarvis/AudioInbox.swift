@@ -269,6 +269,84 @@ final class AudioInbox: ObservableObject {
         }
     }
 
+    /// 扫描本地音频目录，找出「文件名里的 seq 在转写库里不存在」的段
+    func scanUntranscribed() {
+        let dir = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
+            .appendingPathComponent("audio", isDirectory: true)
+        guard let files = try? FileManager.default.contentsOfDirectory(at: dir, includingPropertiesForKeys: nil) else {
+            untranscribed = 0
+            return
+        }
+        let known = Set(store.items.map { $0.seq })
+        let attempted = Set((UserDefaults.standard.array(forKey: retriedKey) as? [Int]) ?? [])
+        var missing = 0
+        for f in files {
+            guard let seq = Self.seq(from: f.lastPathComponent) else { continue }
+            if !known.contains(seq) && !attempted.contains(seq) { missing += 1 }
+        }
+        untranscribed = missing
+    }
+
+    static func seq(from name: String) -> Int? {
+        // seg_1796366430892.aac → 1796366430892
+        guard let r = name.range(of: "seg_") else { return nil }
+        let rest = name[r.upperBound...]
+        let digits = rest.prefix { $0.isNumber }
+        return Int(digits)
+    }
+
+    /// 补转历史音频：逐段跑端侧 ASR，成功就入库并上传服务器
+    func retranscribeHistory(limit: Int = 200) {
+        guard !retranscribing else { return }
+        retranscribing = true
+        let dir = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
+            .appendingPathComponent("audio", isDirectory: true)
+        let files = ((try? FileManager.default.contentsOfDirectory(at: dir, includingPropertiesForKeys: nil)) ?? []).sorted { $0.lastPathComponent < $1.lastPathComponent }
+        let known = Set(store.items.map { $0.seq })
+        var todo: [URL] = []
+        for f in files {
+            guard let seq = Self.seq(from: f.lastPathComponent) else { continue }
+            if !known.contains(seq) { todo.append(f) }
+            if todo.count >= limit { break }
+        }
+        guard !todo.isEmpty else {
+            retranscribing = false
+            untranscribed = 0
+            retranscribeNote = ""
+            return
+        }
+        var done = 0
+        func next() {
+            guard done < todo.count else {
+                retranscribing = false
+                retranscribeNote = ""
+                scanUntranscribed()
+                refreshCounts()
+                return
+            }
+            let url = todo[done]
+            done += 1
+            retranscribeNote = "补转历史 \(done)/\(todo.count)…"
+            asr.transcribe(fileURL: url) { [weak self] text in
+                guard let self else { return }
+                if let text, !text.isEmpty {
+                    let seq = Self.seq(from: url.lastPathComponent) ?? 0
+                    let at = Date(timeIntervalSince1970: Double(seq) / 1000)
+                    if let item = self.store.append(text: text, at: at) {
+                        self.upload(item: item)
+                    }
+                } else {
+                    // 端侧失败 → 交服务器
+                    self.uploadAudioFallback(url: url)
+                }
+                next()
+            }
+        }
+        next()
+    }
+
+    private var retranscribing = false
+
     func refreshCounts() {
         let items = store.items
         todayCount = items.filter { Calendar.current.isDateInToday($0.at) }.count

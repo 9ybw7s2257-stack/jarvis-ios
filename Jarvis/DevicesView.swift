@@ -37,6 +37,22 @@ struct DevicesView: View {
                 )
                 statusCard
                 diagCard
+                if inbox.untranscribed > 0 || !inbox.retranscribeNote.isEmpty {
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text(inbox.retranscribeNote.isEmpty
+                             ? "有 \(inbox.untranscribed) 段历史录音还没转写"
+                             : inbox.retranscribeNote)
+                            .font(.system(size: 12))
+                            .foregroundStyle(DS.orange)
+                        DSSecondaryButton(title: "补转历史录音", icon: "waveform.badge.magnifyingglass") {
+                            inbox.retranscribeHistory()
+                        }
+                    }
+                    .padding(12)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .background(Color.white)
+                    .clipShape(RoundedRectangle(cornerRadius: DS.cardRadius, style: .continuous))
+                }
                 DSSecondaryButton(title: "重置链路（连不上点这个）", icon: "arrow.triangle.2.circlepath") {
                     ble.resetLink()
                 }
