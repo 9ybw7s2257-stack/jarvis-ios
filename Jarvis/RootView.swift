@@ -40,8 +40,11 @@ struct RootView: View {
         }
         .onChange(of: scenePhase) { phase in
             if phase == .active {
-                // 后台回来：先看链路是否新鲜，不新鲜就重建蓝牙栈（清僵尸缓存）
-                if !ble.isFresh { ble.recreateCentral() } else { ble.forceReconnect() }
+                ble.forceReconnect()
+                // 10 秒后仍无数据 → 只重建一次（避免无限重建导致完全连不上）
+                DispatchQueue.main.asyncAfter(deadline: .now() + 10) {
+                    if !ble.isFresh { ble.recreateCentralOnce() }
+                }
             }
         }
         .environmentObject(inbox)

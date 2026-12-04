@@ -55,9 +55,10 @@ final class BleAudioCentral: NSObject, ObservableObject {
     override init() {
         super.init()
         // 关键：带 RestoreIdentifier，App 被系统回收后重建时能恢复外设连接（iOS 不再要求用户手动连）
-        // 2026-12-04（实测 + 外部诊断）：RestoreIdentifier 会把"僵尸 connected 外设"塞回来，
-        // cancelled 也清不干净。先去掉它，保证每次实例都是干净的；后台 BLE 仍由 bluetooth-central 维持。
-        central = CBCentralManager(delegate: self, queue: .main)
+        // 2026-12-04：去掉 RestoreIdentifier 后实测"完全连不上"，先恢复；
+        // 僵尸链路改用「回前台后延迟检查 + 一次性重建」来兜底（不再无条件重建）。
+        central = CBCentralManager(delegate: self, queue: .main,
+                                   options: [CBCentralManagerOptionRestoreIdentifierKey: "jarvis.central"])
     }
 
     private var scanFallback: DispatchWorkItem?
@@ -155,6 +156,15 @@ final class BleAudioCentral: NSObject, ObservableObject {
     }
 
     /// 重建整个 CBCentralManager：清掉 iOS 内部的连接/GATT 缓存（僵尸链路唯一可靠解法）
+    private var lastRecreateAt = Date(timeIntervalSince1970: 0)
+
+    /// 带节流的重建：60 秒内最多一次，避免"重建→连不上→再重建"的死循环
+    func recreateCentralOnce() {
+        if Date().timeIntervalSince(lastRecreateAt) < 60 { return }
+        lastRecreateAt = Date()
+        recreateCentral()
+    }
+
     func recreateCentral() {
         if let p = peripheral {
             central.cancelPeripheralConnection(p)
