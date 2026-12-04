@@ -1,32 +1,104 @@
 import SwiftUI
 
+/// 「我的」页：抄饭耳的白卡分组 + 品牌蓝点缀
 struct SettingsView: View {
     @EnvironmentObject var session: Session
     @State private var me: MePayload?
 
     var body: some View {
-        NavigationStack {
-            Form {
-                Section("账号") {
-                    LabeledContent("名字", value: me?.displayName ?? session.userName)
-                    LabeledContent("空间", value: me?.spaceName ?? session.spaceName)
+        ScrollView {
+            VStack(spacing: 16) {
+                hero
+                cardGroup("账号") {
+                    row("名字", me?.displayName ?? session.userName)
+                    Divider()
+                    row("空间", me?.spaceName ?? session.spaceName)
                 }
-                Section("服务器") {
-                    LabeledContent("地址", value: session.server)
+                cardGroup("服务器") {
+                    row("地址", session.server)
                 }
-                Section {
-                    Button("退出登录", role: .destructive) { session.signOut() }
+                cardGroup("关于") {
+                    row("版本", "0.7.4")
+                    Divider()
+                    row("数据", "文字默认存服务器，音频存手机")
                 }
-                Section {
-                    NavigationLink("修改连接") { SetupView() }
-                } footer: {
-                    Text("免费开发者账号构建的 App 每 7 天需要重新签名一次（Xcode 或 AltStore 重装）。")
+                Button {
+                    session.signOut()
+                } label: {
+                    Text("退出登录")
+                        .font(.system(size: 15, weight: .semibold))
+                        .foregroundStyle(Color.red)
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 14)
+                        .background(Color.white)
+                        .clipShape(RoundedRectangle(cornerRadius: DS.cardRadius, style: .continuous))
                 }
+                .buttonStyle(.plain)
+
+                Text("免费开发者账号构建的 App 每 7 天需要重新签名一次。")
+                    .font(.system(size: 11))
+                    .foregroundStyle(DS.sub)
+                    .padding(.top, 4)
             }
-            .navigationTitle("我的")
-            .task {
-                me = try? await session.api().get("/v1/me", as: MePayload.self)
+            .padding(.horizontal, 16)
+            .padding(.top, 8)
+            .padding(.bottom, 100)
+        }
+        .background(DS.canvas)
+        .task {
+            me = try? await session.api().get("/v1/me", as: MePayload.self)
+        }
+    }
+
+    private var hero: some View {
+        HStack(spacing: 14) {
+            ZStack {
+                Circle().fill(Color.white.opacity(0.2)).frame(width: 56, height: 56)
+                Text(initial)
+                    .font(.system(size: 22, weight: .bold))
+                    .foregroundStyle(.white)
             }
+            VStack(alignment: .leading, spacing: 4) {
+                Text(me?.displayName ?? session.userName)
+                    .font(.system(size: 20, weight: .bold))
+                    .foregroundStyle(.white)
+                Text(me?.spaceName ?? session.spaceName)
+                    .font(.system(size: 12))
+                    .foregroundStyle(.white.opacity(0.75))
+            }
+            Spacer()
+        }
+        .padding(18)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(DS.heroGradient)
+        .clipShape(RoundedRectangle(cornerRadius: 26, style: .continuous))
+    }
+
+    private var initial: String {
+        let n = me?.displayName ?? session.userName
+        return n.isEmpty ? "J" : String(n.prefix(1))
+    }
+
+    private func cardGroup<Content: View>(_ title: String, @ViewBuilder content: () -> Content) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text(title)
+                .font(.system(size: 12, weight: .semibold))
+                .foregroundStyle(DS.sub)
+                .padding(.leading, 4)
+            VStack(spacing: 10) { content() }
+                .padding(16)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(Color.white)
+                .clipShape(RoundedRectangle(cornerRadius: DS.cardRadius, style: .continuous))
+                .shadow(color: Color.black.opacity(0.04), radius: 8, y: 3)
+        }
+    }
+
+    private func row(_ k: String, _ v: String) -> some View {
+        HStack {
+            Text(k).font(.system(size: 14)).foregroundStyle(DS.ink)
+            Spacer()
+            Text(v).font(.system(size: 14)).foregroundStyle(DS.sub).lineLimit(1)
         }
     }
 }

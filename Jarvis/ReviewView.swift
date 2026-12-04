@@ -38,8 +38,10 @@ struct ReviewView: View {
                 rawSection
                 actionSection
             }
-            .navigationTitle("回顾")
+            .listStyle(.plain)
+            .scrollContentBackground(.hidden)
             .background(DS.canvas)
+            .navigationTitle("回顾")
             .refreshable { await load() }
             .task { await load() }
             .overlay { if loading { ProgressView() } }
@@ -50,20 +52,39 @@ struct ReviewView: View {
 
     private var dateRow: some View {
         Section {
-            HStack {
-                Button { shift(-1) } label: { Image(systemName: "chevron.left") }
+            HStack(spacing: 14) {
+                Button { shift(-1) } label: {
+                    Image(systemName: "chevron.left")
+                        .font(.system(size: 14, weight: .bold))
+                        .foregroundStyle(.white)
+                        .frame(width: 32, height: 32)
+                        .background(Color.white.opacity(0.18))
+                        .clipShape(Circle())
+                }
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(day)
+                        .font(.system(size: 20, weight: .bold))
+                        .foregroundStyle(.white)
+                    Text(offline ? "离线 · 本地副本" : "AI 已整理")
+                        .font(.system(size: 11))
+                        .foregroundStyle(.white.opacity(0.75))
+                }
                 Spacer()
-                DatePicker("", selection: Binding(
-                    get: { ReviewHelper.parse(day) },
-                    set: { newValue in
-                        day = ReviewHelper.format(newValue)
-                        Task { await load() }
-                    }
-                ), displayedComponents: .date)
-                .labelsHidden()
-                Spacer()
-                Button { shift(1) } label: { Image(systemName: "chevron.right") }
+                Button { shift(1) } label: {
+                    Image(systemName: "chevron.right")
+                        .font(.system(size: 14, weight: .bold))
+                        .foregroundStyle(.white)
+                        .frame(width: 32, height: 32)
+                        .background(Color.white.opacity(0.18))
+                        .clipShape(Circle())
+                }
             }
+            .padding(16)
+            .background(DS.heroGradient)
+            .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
+            .listRowInsets(EdgeInsets(top: 8, leading: 16, bottom: 8, trailing: 16))
+            .listRowBackground(Color.clear)
+            .listRowSeparator(.hidden)
         }
     }
 
