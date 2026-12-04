@@ -495,6 +495,8 @@ extension BleAudioCentral: CBPeripheralDelegate {
             return
         }
         if characteristic.isNotifying {
+            subscribeDeadline = nil          // ← 关键：订阅成功就取消看门狗
+            discoveryTimer?.invalidate()
             state = "已订阅"
         } else {
             // 明明连上却没订上 → 立刻重来
