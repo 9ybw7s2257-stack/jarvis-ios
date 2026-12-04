@@ -354,7 +354,7 @@ final class AudioInbox: ObservableObject, @unchecked Sendable {
         syncing = true
         Task {
             let failed = MutBox(false)
-            for (idx, item) in todo.prefix(50).enumerated() {
+            for (idx, item) in todo.prefix(200).enumerated() {
                 await MainActor.run {
                     self.uploadNote = "补传中 \(idx + 1)/\(todo.count) 段…"
                 }
@@ -380,6 +380,12 @@ final class AudioInbox: ObservableObject, @unchecked Sendable {
             if failed.v {
                 DispatchQueue.main.asyncAfter(deadline: .now() + 30) { [weak self] in
                     self?.retryPending()
+                }
+            } else if failed.v == false {
+                // 还有积压就继续下一批（原来 prefix(50) 传完就停，永远卡在 50）
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { [weak self] in
+                    guard let self else { return }
+                    if self.store.pending.isEmpty == false { self.retryPending() }
                 }
             }
         }

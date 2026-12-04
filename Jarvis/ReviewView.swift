@@ -191,9 +191,13 @@ struct ReviewView: View {
     }
 
     private func shift(_ delta: Int) {
+        var cal = Calendar(identifier: .gregorian)
+        cal.timeZone = .current
         let base = ReviewHelper.parse(day)
-        guard let next = Calendar.current.date(byAdding: .day, value: delta, to: base) else { return }
-        day = ReviewHelper.format(next)
+        guard let next = cal.date(byAdding: .day, value: delta, to: base) else { return }
+        let nextDay = ReviewHelper.format(next)
+        NSLog("[jarvis] review shift %@ -> %@", day, nextDay)
+        day = nextDay
         Task { await load() }
     }
 
@@ -303,6 +307,7 @@ struct NoteRow: View {
 
 /// 某一小时的原文（点进来才显示）
 struct HourSegmentsView: View {
+    @EnvironmentObject var inbox: AudioInbox
     let hour: Int
     let items: [SegmentItem]
 
@@ -310,7 +315,8 @@ struct HourSegmentsView: View {
         List {
             ForEach(items) { seg in
                 SegRow(time: ReviewHelper.hhmm(seg.startedAt),
-                       text: ReviewHelper.segText(seg.text))
+                       text: ReviewHelper.segText(seg.text),
+                       audioURL: inbox.audioURL(near: ReviewHelper.parseISO(seg.startedAt) ?? Date()))
             }
         }
         .navigationTitle(ReviewHelper.hourOnly(hour))
@@ -320,14 +326,20 @@ struct HourSegmentsView: View {
 struct SegRow: View {
     let time: String
     let text: String
+    var audioURL: URL? = nil
 
     var body: some View {
-        HStack(alignment: .top, spacing: 8) {
-            Text(time)
-                .font(.caption2)
-                .foregroundStyle(.secondary)
-                .frame(width: 42, alignment: .leading)
-            Text(text).font(.callout)
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(alignment: .top, spacing: 8) {
+                Text(time)
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
+                    .frame(width: 42, alignment: .leading)
+                Text(text).font(.callout)
+            }
+            if let url = audioURL {
+                AudioClipBar(url: url)
+            }
         }
     }
 }
@@ -337,16 +349,21 @@ struct SegRow: View {
 enum ReviewHelper {
     static func today() -> String { format(Date()) }
 
-    static func format(_ date: Date) -> String {
+    private static func makeFormatter() -> DateFormatter {
         let f = DateFormatter()
         f.dateFormat = "yyyy-MM-dd"
-        return f.string(from: date)
+        f.locale = Locale(identifier: "en_US_POSIX")
+        f.calendar = Calendar(identifier: .gregorian)
+        f.timeZone = .current
+        return f
+    }
+
+    static func format(_ date: Date) -> String {
+        return makeFormatter().string(from: date)
     }
 
     static func parse(_ text: String) -> Date {
-        let f = DateFormatter()
-        f.dateFormat = "yyyy-MM-dd"
-        return f.date(from: text) ?? Date()
+        return makeFormatter().date(from: text) ?? Date()
     }
 
     static func hour(_ iso: String?) -> Int? {
