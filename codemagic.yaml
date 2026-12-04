@@ -39,6 +39,14 @@ workflows:
           fi
           xcodegen --version
 
+      - name: 写入构建号
+        script: |
+          set -euo pipefail
+          COMMIT="${CM_COMMIT:-unknown}"
+          /usr/libexec/PlistBuddy -c "Set :BuildCommit $COMMIT" Jarvis/Info.plist || \
+            /usr/libexec/PlistBuddy -c "Add :BuildCommit string $COMMIT" Jarvis/Info.plist
+          echo "BuildCommit=$COMMIT"
+
       - name: 生成 Xcode 工程
         script: |
           set -euo pipefail

@@ -11,9 +11,9 @@ import CoreBluetooth
 /// 每块回 1 字节 ack 虽然慢一点（10~30KB/s），但 AAC 32kbps 只有 4KB/s，够用。
 final class BleAudioCentral: NSObject, ObservableObject {
 
-    static let serviceUUID = CBUUID(string: "6a4f0001-9c3e-4b1a-9f1e-2b7d5c8e0a01")
-    static let txUUID = CBUUID(string: "6a4f0002-9c3e-4b1a-9f1e-2b7d5c8e0a01")
-    static let ctrlUUID = CBUUID(string: "6a4f0003-9c3e-4b1a-9f1e-2b7d5c8e0a01")
+    static let serviceUUID = CBUUID(string: "6a4f0101-9c3e-4b1a-9f1e-2b7d5c8e0a01")
+    static let txUUID = CBUUID(string: "6a4f0102-9c3e-4b1a-9f1e-2b7d5c8e0a01")
+    static let ctrlUUID = CBUUID(string: "6a4f0103-9c3e-4b1a-9f1e-2b7d5c8e0a01")
 
     @Published var state: String = "未启动"
     @Published var received: Int = 0

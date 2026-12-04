@@ -176,7 +176,8 @@ struct SettingsView: View {
     private var appVersionText: String {
         let v = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "?"
         let b = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "?"
-        return v + " (" + b + ")"
+        let commit = Bundle.main.object(forInfoDictionaryKey: "BuildCommit") as? String ?? "dev"
+        return v + " (" + b + ") · " + commit
     }
 
     private var hero: some View {
