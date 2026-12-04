@@ -1,4 +1,5 @@
 import Foundation
+import AVFoundation
 import Combine
 
 /// BLE 音频 → 本地 ASR → **拼成句子** → 本地保存 → 有网时同步
@@ -99,7 +100,23 @@ final class AudioInbox: ObservableObject, @unchecked Sendable {
             drain()
         }
         guard let text, !text.isEmpty else { return }
+        lastSyncedAt = Date()
         appendFragment(text)
+
+        // B 方案：端侧结果可疑 → 服务器复核，取更完整的那份
+        let ts = meta[url]?.ts ?? Int64(Date().timeIntervalSince1970 * 1000)
+        if looksSuspicious(text, fileURL: url) {
+            Task {
+                if let better = await serverRecheck(url: url, ts: ts), better.count > text.count {
+                    await MainActor.run {
+                        if let item = self.store.items.last(where: { $0.seq == ts }) {
+                            self.store.updateText(item.id, text: better)
+                            self.uploadNote = "端侧结果可疑，已用服务器版本"
+                        }
+                    }
+                }
+            }
+        }
     }
 
     /// 找某句话对应的原始录音（文件名 seg_<毫秒>.aac，按时间就近匹配 ±90 秒）
@@ -259,6 +276,43 @@ final class AudioInbox: ObservableObject, @unchecked Sendable {
         if let d = f.date(from: s) { return d }
         f.formatOptions = [.withInternetDateTime]
         return f.date(from: s)
+    }
+
+    /// 端侧识别结果是否可疑（字/秒过低、或出现连续重复片段）
+    private func looksSuspicious(_ text: String, fileURL: URL) -> Bool {
+        let t = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        if t.count < 4 { return true }
+        // 长度/时长比：正常中文口语 ≥ 2.5 字/秒；< 1.2 基本是漏识别
+        let asset = AVURLAsset(url: fileURL)
+        let secs = CMTimeGetSeconds(asset.duration)
+        if secs.isFinite, secs > 1 {
+            let ratio = Double(t.count) / secs
+            if ratio < 1.2 { return true }
+        }
+        // 连续重复：同一 2 字片段出现 ≥3 次（"把车把车把车…"）
+        var seen: [String: Int] = [:]
+        let chars = Array(t)
+        if chars.count >= 6 {
+            for i in 0..<(chars.count - 1) {
+                let g = String(chars[i...i+1])
+                seen[g, default: 0] += 1
+                if seen[g, default: 0] >= 4 { return true }
+            }
+        }
+        return false
+    }
+
+    /// 可疑结果交服务器复核；返回服务器文本（失败返回 nil）
+    private func serverRecheck(url: URL, ts: Int64) async -> String? {
+        guard let api else { return nil }
+        let iso = ISO8601DateFormatter()
+        iso.formatOptions = [.withInternetDateTime]
+        let at = Date(timeIntervalSince1970: Double(ts) / 1000)
+        guard let data = try? await api.postMultipart("/v1/rec/segment", fileURL: url,
+                                                      fields: ["seq": "\(ts)", "started_at": iso.string(from: at)]),
+              let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let text = obj["text"] as? String, !text.isEmpty else { return nil }
+        return text
     }
 
     /// 端侧 ASR 失败兜底：音频交服务器 ASR

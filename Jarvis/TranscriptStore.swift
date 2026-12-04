@@ -55,6 +55,15 @@ final class TranscriptStore {
         return it
     }
 
+    /// 服务器复核得到更完整的文本时，替换本地这条
+    func updateText(_ id: String, text: String) {
+        guard let i = items.firstIndex(where: { $0.id == id }) else { return }
+        let t = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !t.isEmpty else { return }
+        items[i].text = t
+        scheduleSave()
+    }
+
     func markUploaded(_ id: String) {
         if let i = items.firstIndex(where: { $0.id == id }) {
             items[i].uploaded = true
