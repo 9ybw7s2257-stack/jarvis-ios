@@ -14,7 +14,8 @@ final class AudioInbox: ObservableObject {
     @Published var lastText = ""
 
     let store = TranscriptStore()
-    var keepAudioDays: Int = 3      // 用户可改：0=不保留
+    // 用户可改：0=不保留；默认 7 天（2026-12-04 用户要看/听原始录音）
+    var keepAudioDays: Int = UserDefaults.standard.object(forKey: "keep_audio_days") as? Int ?? 7
 
     private let asr = PhoneASR()
     private var queue: [URL] = []
@@ -74,6 +75,26 @@ final class AudioInbox: ObservableObject {
         }
         guard let text, !text.isEmpty else { return }
         appendFragment(text)
+    }
+
+    /// 找某句话对应的原始录音（文件名 seg_<毫秒>.aac，按时间就近匹配 ±90 秒）
+    func audioURL(near date: Date) -> URL? {
+        let dir = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
+            .appendingPathComponent("audio", isDirectory: true)
+        guard let files = try? FileManager.default.contentsOfDirectory(at: dir, includingPropertiesForKeys: nil) else {
+            return nil
+        }
+        let target = date.timeIntervalSince1970 * 1000
+        var best: (URL, Double)?
+        for f in files where f.pathExtension.lowercased() == "aac" || f.pathExtension.lowercased() == "wav" {
+            let base = f.deletingPathExtension().lastPathComponent
+            guard let ms = Double(base.replacingOccurrences(of: "seg_", with: "")) else { continue }
+            let d = abs(ms - target) / 1000.0
+            if d <= 90, best == nil || d < best!.1 {
+                best = (f, d)
+            }
+        }
+        return best?.0
     }
 
     private func keepAudio(url: URL) {

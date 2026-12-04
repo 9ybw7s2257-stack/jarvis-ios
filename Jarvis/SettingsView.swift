@@ -18,6 +18,7 @@ struct SettingsView: View {
                 cardGroup("服务器") {
                     row("地址", session.server)
                 }
+                audioGroup
                 notifyGroup
                 cardGroup("关于") {
                     row("版本", "0.7.4")
@@ -49,6 +50,38 @@ struct SettingsView: View {
         .background(DS.canvas)
         .task {
             me = try? await session.api().get("/v1/me", as: MePayload.self)
+        }
+    }
+
+    @AppStorage("keep_audio_days") private var keepAudioDays: Int = 7
+
+    private var audioGroup: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("原始录音")
+                .font(.system(size: 12, weight: .semibold))
+                .foregroundStyle(DS.sub)
+                .padding(.leading, 4)
+            VStack(spacing: 10) {
+                HStack {
+                    Text("保留时长").font(.system(size: 14)).foregroundStyle(DS.ink)
+                    Spacer()
+                    Picker("", selection: $keepAudioDays) {
+                        Text("关闭").tag(0)
+                        Text("3 天").tag(3)
+                        Text("7 天").tag(7)
+                        Text("30 天").tag(30)
+                    }
+                    .pickerStyle(.menu)
+                }
+                Text("原始录音存在手机本地（Documents/audio），转写可点开播放。")
+                    .font(.system(size: 11))
+                    .foregroundStyle(DS.sub)
+            }
+            .padding(16)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(Color.white)
+            .clipShape(RoundedRectangle(cornerRadius: DS.cardRadius, style: .continuous))
+            .shadow(color: Color.black.opacity(0.04), radius: 8, y: 3)
         }
     }
 

@@ -395,6 +395,7 @@ struct SegmentDetailView: View {
                                   text: it.text,
                                   starred: it.starred,
                                   highlighted: highlighted == it.id,
+                                  audioURL: inbox.audioURL(near: it.at),
                                   onStar: { inbox.store.toggleStar(it.id) })
                             .id(it.id)
                     }
@@ -451,6 +452,7 @@ struct DetailRow: View {
     let text: String
     let starred: Bool
     var highlighted: Bool = false
+    var audioURL: URL? = nil
     let onStar: () -> Void
 
     var body: some View {
@@ -459,7 +461,12 @@ struct DetailRow: View {
                 .font(.caption2)
                 .foregroundStyle(.secondary)
                 .frame(width: 42, alignment: .leading)
-            Text(text).font(.callout)
+            VStack(alignment: .leading, spacing: 6) {
+                Text(text).font(.callout)
+                if let url = audioURL {
+                    AudioClipBar(url: url)
+                }
+            }
             Spacer()
             Button(action: onStar) {
                 Image(systemName: starred ? "star.fill" : "star")
