@@ -175,8 +175,8 @@ final class BleAudioCentral: NSObject, ObservableObject {
         DispatchQueue.main.asyncAfter(deadline: .now() + 6) { [weak self] in
             guard let self else { return }
             if !self.isFresh {
-                self.logEvent("stale after background -> recreate")
-                self.recreateCentralOnce()
+                self.logEvent("stale after background -> reconnect")
+                self.forceReconnect()
             }
         }
     }
