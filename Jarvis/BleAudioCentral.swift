@@ -37,6 +37,8 @@ final class BleAudioCentral: NSObject, ObservableObject {
     private var lastFreshAt = Date()
     private var lastDataAt = Date(timeIntervalSince1970: 0)
     private var lastForceAt = Date(timeIntervalSince1970: 0)
+    /// 连续失败次数 → 退避 1/2/4/8 秒（豆包建议：不要死循环轰炸 iOS 连接限制）
+    private var retryStep = 0
     private var pollsSinceReply = 0
     private var missedPolls = 0
 
@@ -132,6 +134,21 @@ final class BleAudioCentral: NSObject, ObservableObject {
         retryTimer?.invalidate()
         retryTimer = nil
         state = "已断开"
+    }
+
+    /// App 内重置链路（替代"去系统设置忽略设备"）：
+    /// 断连 → 通知手表清 GATT 会话 → 清本地缓存 → 重新扫描
+    func resetLink() {
+        if let p = peripheral, let c = ctrl {
+            let obj: [String: Any] = ["t": "reset_ble"]
+            if let d = try? JSONSerialization.data(withJSONObject: obj),
+               let s = String(data: d, encoding: .utf8) {
+                p.writeValue(s.data(using: .utf8)!, for: c, type: .withResponse)
+            }
+        }
+        retryStep = 0
+        lastDataAt = Date(timeIntervalSince1970: 0)
+        forceReconnect()
     }
 
     func forceReconnect() {
@@ -367,12 +384,17 @@ extension BleAudioCentral: CBCentralManagerDelegate {
         // 连接一断，状态立刻变成「已断开」，并且清掉手表快照，
         // 避免界面上还挂着上一次的电量/录音状态（2026-12-01 用户要求）
         state = "已断开"
+        if let err = error as NSError? {
+            print("[ble] disconnect code=\(err.code) \(err.localizedDescription)")
+        }
         watchBattery = -1
         watchRecording = false
         watchQueue = 0
         lastStatusAt = nil
         // 更快恢复：有历史 UUID 就直接定向连（省掉 8 秒扫描），连不上再退回扫描
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) { [weak self] in
+        retryStep = min(retryStep + 1, 4)
+        let delay = min(pow(2.0, Double(retryStep - 1)), 8.0)   // 1,2,4,8 秒
+        DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self] in
             guard let self else { return }
             if let idStr = UserDefaults.standard.string(forKey: self.lastPeripheralKey),
                let id = UUID(uuidString: idStr),

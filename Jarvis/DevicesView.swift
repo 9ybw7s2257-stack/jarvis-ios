@@ -36,6 +36,9 @@ struct DevicesView: View {
                     onDisconnect: { ble.forceDisconnect() }
                 )
                 statusCard
+                DSSecondaryButton(title: "重置链路（连不上点这个）", icon: "arrow.triangle.2.circlepath") {
+                    ble.resetLink()
+                }
                 todayCard
                 if inbox.todayCount > 0 {
                     transcriptCard
