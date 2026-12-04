@@ -6,7 +6,14 @@ import Combine
 /// 为什么不在 ASR 回调里直接存：手表每 30 秒（或静音 0.8s）切一段，
 /// 一段可能只是半句话。用户看到"按秒截断"的碎片，读起来不成句。
 /// 所以这里做**句子组装**：碎片先攒进 buffer，遇到句末标点或停顿 6 秒才落一条。
-final class AudioInbox: ObservableObject {
+/// 并发标注：跨线程只读写自己的队列/存储，不共享 UI 状态，故显式声明 @unchecked Sendable
+/// 小工具：在并发闭包里安全地累计计数（Swift 6 不再允许捕获可变 var）
+private final class MutBox<T>: @unchecked Sendable {
+    var v: T
+    init(_ x: T) { v = x }
+}
+
+final class AudioInbox: ObservableObject, @unchecked Sendable {
 
     @Published var pending = 0
     @Published var todayCount = 0
@@ -216,7 +223,7 @@ final class AudioInbox: ObservableObject {
         fmt.timeZone = .current
 
         // 用类内计数器 + 串行队列避免 Swift 6 并发捕获报错
-        var added = 0
+        let added = MutBox(0)
         for offset in 0..<days {
             guard let d = cal.date(byAdding: .day, value: -offset, to: Date()) else { continue }
             let day = fmt.string(from: d)
@@ -226,13 +233,13 @@ final class AudioInbox: ObservableObject {
                 if store.contains(seq: seq) { continue }
                 let at = Self.parseISO(seg.startedAt) ?? d
                 if store.append(text: text, at: at, seq: seq) != nil {
-                    added += 1
+                    added.v += 1
                 }
             }
         }
         await MainActor.run {
             self.refreshCounts()
-            self.lastText = added > 0 ? "已从服务器补拉 \(added) 句" : self.lastText
+            self.lastText = added.v > 0 ? "已从服务器补拉 \(added.v) 句" : self.lastText
         }
     }
 
@@ -276,7 +283,7 @@ final class AudioInbox: ObservableObject {
         guard !todo.isEmpty else { return }
         syncing = true
         Task {
-            var failed = false
+            let failed = MutBox(false)
             for (idx, item) in todo.prefix(50).enumerated() {
                 await MainActor.run {
                     self.uploadNote = "补传中 \(idx + 1)/\(todo.count) 段…"
@@ -285,18 +292,18 @@ final class AudioInbox: ObservableObject {
                 if (try? await api.post("/v1/rec/segment/text", json: body, as: UploadAck.self)) != nil {
                     await MainActor.run { self.store.markUploaded(item.id) }
                 } else {
-                    failed = true
+                    failed.v = true
                     break
                 }
             }
             await MainActor.run {
                 self.syncing = false
                 self.refreshCounts()
-                if failed {
+                if failed.v {
                     self.uploadNote = "补传中断，20 秒后重试（剩 \(self.pending) 段）"
                 }
             }
-            if failed {
+            if failed.v {
                 DispatchQueue.main.asyncAfter(deadline: .now() + 20) { [weak self] in
                     self?.retryPending()
                 }
