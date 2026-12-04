@@ -55,8 +55,9 @@ final class BleAudioCentral: NSObject, ObservableObject {
     override init() {
         super.init()
         // 关键：带 RestoreIdentifier，App 被系统回收后重建时能恢复外设连接（iOS 不再要求用户手动连）
-        central = CBCentralManager(delegate: self, queue: .main,
-                                   options: [CBCentralManagerOptionRestoreIdentifierKey: "jarvis.central"])
+        // 2026-12-04（实测 + 外部诊断）：RestoreIdentifier 会把"僵尸 connected 外设"塞回来，
+        // cancelled 也清不干净。先去掉它，保证每次实例都是干净的；后台 BLE 仍由 bluetooth-central 维持。
+        central = CBCentralManager(delegate: self, queue: .main)
     }
 
     private var scanFallback: DispatchWorkItem?
@@ -153,6 +154,26 @@ final class BleAudioCentral: NSObject, ObservableObject {
         state = "已断开"
     }
 
+    /// 重建整个 CBCentralManager：清掉 iOS 内部的连接/GATT 缓存（僵尸链路唯一可靠解法）
+    func recreateCentral() {
+        if let p = peripheral {
+            central.cancelPeripheralConnection(p)
+        }
+        central.delegate = nil
+        tx = nil
+        ctrl = nil
+        peripheral = nil
+        subscribeDeadline = nil
+        discoveryTimer?.invalidate()
+        retryTimer?.invalidate()
+        watchdog?.invalidate()
+        state = "重建蓝牙栈…"
+        central = CBCentralManager(delegate: self, queue: .main)
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) { [weak self] in
+            self?.start()
+        }
+    }
+
     /// App 内重置链路（替代"去系统设置忽略设备"）：
     /// 断连 → 通知手表清 GATT 会话 → 清本地缓存 → 重新扫描
     func resetLink() {
@@ -165,7 +186,7 @@ final class BleAudioCentral: NSObject, ObservableObject {
         }
         retryStep = 0
         lastDataAt = Date(timeIntervalSince1970: 0)
-        forceReconnect()
+        recreateCentral()
     }
 
     func forceReconnect() {

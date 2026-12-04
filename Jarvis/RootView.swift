@@ -39,7 +39,10 @@ struct RootView: View {
             floatingBar
         }
         .onChange(of: scenePhase) { phase in
-            if phase == .active { ble.forceReconnect() }
+            if phase == .active {
+                // 后台回来：先看链路是否新鲜，不新鲜就重建蓝牙栈（清僵尸缓存）
+                if !ble.isFresh { ble.recreateCentral() } else { ble.forceReconnect() }
+            }
         }
         .environmentObject(inbox)
         .task {
