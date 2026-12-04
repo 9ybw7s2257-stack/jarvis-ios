@@ -49,10 +49,20 @@ workflows:
 
       - name: 构建（不签名）
         script: |
-          set -euo pipefail
-          set -o pipefail
+          set -uo pipefail
           export PATH="/opt/homebrew/bin:/usr/local/bin:$PATH"
-          xcodebuild -project "$PROJECT" -scheme "$SCHEME" -configuration Release -sdk iphoneos -destination 'generic/platform=iOS' -derivedDataPath build CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY='' build 2>&1 | tail -60
+          # 2026-12-04：原来 | tail -60 把真正的 error 行吞了，只留下 note。
+          # 现在先落盘、把 error 行全部打出来，再打尾部上下文。
+          set +e
+          xcodebuild -project "$PROJECT" -scheme "$SCHEME" -configuration Release -sdk iphoneos -destination 'generic/platform=iOS' -derivedDataPath build CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY='' build > build.log 2>&1
+          STATUS=$?
+          echo "===== ERRORS ====="
+          grep -E "error:" build.log | head -40 || true
+          echo "===== FAILED FILES ====="
+          grep -E "^\./|^/Users/.*\.swift:[0-9]+:[0-9]+" build.log | head -20 || true
+          echo "===== TAIL ====="
+          tail -40 build.log || true
+          if [ "$STATUS" -ne 0 ]; then echo "xcodebuild failed: $STATUS"; exit $STATUS; fi
           test -d "$APP_PATH" || { echo "FAIL: no .app produced"; exit 1; }
 
       - name: 打包未签名 ipa
