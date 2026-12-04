@@ -24,6 +24,7 @@ final class BleAudioCentral: NSObject, ObservableObject {
     /// 最近 20 条 BLE 事件（诊断用，App 内可见）
     @Published var eventLog: [String] = []
     private var stepDeadline: Date?
+    private var subscribeRetry = 0
     @Published var received: Int = 0
     @Published var watchName: String = ""
     @Published var watchBattery: Int = -1

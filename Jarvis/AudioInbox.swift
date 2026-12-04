@@ -189,6 +189,7 @@ final class AudioInbox: ObservableObject {
         fmt.dateFormat = "yyyy-MM-dd"
         fmt.timeZone = .current
 
+        // 用类内计数器 + 串行队列避免 Swift 6 并发捕获报错
         var added = 0
         for offset in 0..<days {
             guard let d = cal.date(byAdding: .day, value: -offset, to: Date()) else { continue }
