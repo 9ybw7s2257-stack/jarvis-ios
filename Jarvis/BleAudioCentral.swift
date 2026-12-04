@@ -341,6 +341,11 @@ extension BleAudioCentral: CBCentralManagerDelegate {
         if !hasSvc && !nm.contains("JARVIS") && !nm.contains("S58") {
             return
         }
+        // 2026-12-04：广播带 AllowDuplicates，同一个表每秒回调多次。
+        // 之前每次都重新 connect → iOS 取消上一次连接 → 手表侧看到「连上 1 秒又断」的死循环。
+        if peripheral.state == .connected || peripheral.state == .connecting { return }
+        if let cur = self.peripheral, cur.identifier == peripheral.identifier,
+           state.contains("已连接") || state.contains("订阅") { return }
         self.peripheral = peripheral
         UserDefaults.standard.set(peripheral.identifier.uuidString, forKey: lastPeripheralKey)
         state = "连接手表…"
