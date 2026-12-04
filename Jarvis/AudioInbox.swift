@@ -355,7 +355,7 @@ final class AudioInbox: ObservableObject, @unchecked Sendable {
     }
 
     /// 补转历史音频：逐段跑端侧 ASR，成功就入库并上传服务器
-    func retranscribeHistory(limit: Int = 400) {
+    func retranscribeHistory(limit: Int = 100) {
         guard !retranscribing else { return }
         retranscribing = true
         let dir = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]

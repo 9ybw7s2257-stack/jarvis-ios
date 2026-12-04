@@ -73,6 +73,13 @@ final class PhoneASR {
             request.requiresOnDeviceRecognition = true
         }
         var done = false
+        // 20 秒没结果就放弃（系统识别偶尔会卡住不回调，卡住会让整条补转队列停死）
+        DispatchQueue.main.asyncAfter(deadline: .now() + 20) {
+            if done { return }
+            done = true
+            self.log.notice("ASR timeout \(file.lastPathComponent, privacy: .public)")
+            completion(nil)
+        }
         recognizer.recognitionTask(with: request) { result, error in
             if done { return }
             if let result, result.isFinal {

@@ -23,14 +23,17 @@ struct APIClient {
     let server: String
     let backup: String
     let token: String
+    /// 单请求超时（秒）。回顾页要快速失败，不能用 15 秒干等
+    let timeout: TimeInterval
 
     /// 上次请求成功的地址（进程内缓存）
     static var lastGood: String?
 
-    init(server: String, token: String, backup: String = "") {
+    init(server: String, token: String, backup: String = "", timeout: TimeInterval = 15) {
         self.server = server.trimmedTrailingSlash
         self.backup = backup.trimmedTrailingSlash
         self.token = token
+        self.timeout = timeout
     }
 
     private func candidates() -> [String] {
@@ -52,7 +55,7 @@ struct APIClient {
         for base in candidates() {
             var req = URLRequest(url: try mkurl(base, path))
             req.httpMethod = method
-            req.timeoutInterval = 15
+            req.timeoutInterval = self.timeout
             req.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
             if let body {
                 req.httpBody = body
@@ -97,7 +100,7 @@ struct APIClient {
         for base in candidates() {
             var req = URLRequest(url: try mkurl(base, path))
             req.httpMethod = "POST"
-            req.timeoutInterval = 60
+            req.timeoutInterval = max(self.timeout, 60)
             req.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
             req.setValue("multipart/form-data; boundary=\(boundary)", forHTTPHeaderField: "Content-Type")
             req.httpBody = body

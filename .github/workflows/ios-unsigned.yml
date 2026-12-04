@@ -20,6 +20,13 @@ jobs:
       - name: 安装 XcodeGen
         run: brew install xcodegen
 
+      - name: 写入构建号
+        run: |
+          COMMIT="${GITHUB_SHA::7}"
+          /usr/libexec/PlistBuddy -c "Set :BuildCommit $COMMIT" Jarvis/Info.plist || \
+            /usr/libexec/PlistBuddy -c "Add :BuildCommit string $COMMIT" Jarvis/Info.plist
+          echo "BuildCommit=$COMMIT"
+
       - name: 生成 Xcode 工程
         run: xcodegen generate
 

@@ -193,26 +193,38 @@ struct ReviewView: View {
     }
 
     private func load() async {
+        let wanted = day
         loading = true
+        // 先把本地这一天的记录铺上去：切天立刻有内容，不再干等网络
+        let local = localSegments()
+        await MainActor.run {
+            if wanted == day {
+                segments = local
+                total = local.count
+            }
+        }
+        // 回顾页要快：网络最多等 6 秒，超时就按离线展示
+        let api = APIClient(server: session.server, token: session.token,
+                            backup: session.backupServer, timeout: 6)
         defer { Task { @MainActor in loading = false } }
-        let api = session.api()
+        if wanted != day { return }
 
-        let notesResp = try? await api.get("/v1/rec/notes?day=\(day)", as: NotesResponse.self)
-        let segResp = try? await api.get("/v1/rec/segments?day=\(day)&limit=500", as: SegmentsResponse.self)
+        let notesResp = try? await api.get("/v1/rec/notes?day=\(wanted)", as: NotesResponse.self)
+        let segResp = try? await api.get("/v1/rec/segments?day=\(wanted)&limit=500", as: SegmentsResponse.self)
 
         // 服务器不通（断网/服务挂）→ 回退到手机本地副本，保证"回顾"永远能看
         if notesResp == nil && segResp == nil {
             offline = true
             notes = []
-            segments = localSegments()
-            total = segments.count
+            segments = local
+            total = local.count
             review = nil
-            errorText = segments.isEmpty ? "离线，且本地没有这一天的记录" : nil
+            errorText = local.isEmpty ? "离线，且本地没有这一天的记录" : nil
             return
         }
         offline = false
         notes = notesResp?.notes ?? []
-        segments = segResp?.segments ?? []
+        segments = segResp?.segments ?? local
         total = segResp?.total ?? segments.count
 
         let got = try? await api.get("/v1/rec/review?day=\(day)", as: ReviewResponse.self)
