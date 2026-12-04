@@ -12,6 +12,10 @@ final class AudioInbox: ObservableObject {
     @Published var todayCount = 0
     @Published var syncedCount = 0
     @Published var lastText = ""
+    /// 补传进度文案（"补传中 2/5 段"），DevicesView / 设置页展示
+    @Published var uploadNote = ""
+    /// 最近一次上传失败原因（没有就空）
+    @Published var lastUploadError = ""
 
     let store = TranscriptStore()
     // 用户可改：0=不保留；默认 7 天（2026-12-04 用户要看/听原始录音）
@@ -171,10 +175,22 @@ final class AudioInbox: ObservableObject {
         guard let api else { return }
         Task {
             let body: [String: Any] = ["seq": item.seq, "text": item.text, "asr": "phone"]
-            if (try? await api.post("/v1/rec/segment/text", json: body, as: UploadAck.self)) != nil {
+            do {
+                _ = try await api.post("/v1/rec/segment/text", json: body, as: UploadAck.self)
                 await MainActor.run {
                     self.store.markUploaded(item.id)
                     self.refreshCounts()
+                    if self.pending > 0 {
+                        self.uploadNote = "补传中… 还剩 \(self.pending) 段"
+                    }
+                }
+            } catch {
+                await MainActor.run {
+                    self.lastUploadError = error.localizedDescription
+                    self.uploadNote = "补传失败，20 秒后重试（剩 \(self.pending) 段）"
+                }
+                DispatchQueue.main.asyncAfter(deadline: .now() + 20) { [weak self] in
+                    self?.retryPending()
                 }
             }
         }
@@ -225,15 +241,30 @@ final class AudioInbox: ObservableObject {
         guard !todo.isEmpty else { return }
         syncing = true
         Task {
-            for item in todo.prefix(50) {
+            var failed = false
+            for (idx, item) in todo.prefix(50).enumerated() {
+                await MainActor.run {
+                    self.uploadNote = "补传中 \(idx + 1)/\(todo.count) 段…"
+                }
                 let body: [String: Any] = ["seq": item.seq, "text": item.text, "asr": "phone"]
                 if (try? await api.post("/v1/rec/segment/text", json: body, as: UploadAck.self)) != nil {
                     await MainActor.run { self.store.markUploaded(item.id) }
-                } else { break }
+                } else {
+                    failed = true
+                    break
+                }
             }
             await MainActor.run {
                 self.syncing = false
                 self.refreshCounts()
+                if failed {
+                    self.uploadNote = "补传中断，20 秒后重试（剩 \(self.pending) 段）"
+                }
+            }
+            if failed {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 20) { [weak self] in
+                    self?.retryPending()
+                }
             }
         }
     }
@@ -242,6 +273,11 @@ final class AudioInbox: ObservableObject {
         let items = store.items
         todayCount = items.filter { Calendar.current.isDateInToday($0.at) }.count
         syncedCount = items.filter { $0.uploaded }.count
+        pending = items.filter { !$0.uploaded }.count
+        if pending == 0 {
+            uploadNote = ""
+            lastUploadError = ""
+        }
     }
 
     /// 按天取本地副本（回顾页离线回退用）

@@ -103,7 +103,9 @@ struct DevicesView: View {
             Divider()
             statRow("录音", ble.watchRecording ? "正在录" : "已停止")
             Divider()
-            statRow("待上传", "\(ble.watchQueue) 段")
+            statRow("手表队列", "\(ble.watchQueue) 段")
+            Divider()
+            statRow("手机补传", inbox.uploadNote.isEmpty ? (inbox.pending > 0 ? "\(inbox.pending) 段待传" : "已同步") : inbox.uploadNote)
             Divider()
             statRow("最近同步", ble.isFresh ? "刚刚" : "超时")
         }
