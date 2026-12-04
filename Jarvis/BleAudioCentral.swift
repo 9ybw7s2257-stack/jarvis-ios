@@ -204,6 +204,13 @@ final class BleAudioCentral: NSObject, ObservableObject {
             guard let self else { return }
             guard self.state.contains("订阅") else { return }
             // 手表每 10 秒主动推一次状态，这里只需"隔一段补问一次"避免漏包
+            if let dl = self.subscribeDeadline, Date() > dl {
+                self.subscribeDeadline = nil
+                print("[ble] subscribe timeout, reset link")
+                self.retryStep = min(self.retryStep + 1, 4)
+                if let p = self.peripheral { self.central.cancelPeripheralConnection(p) }
+                return
+            }
             self.pollsSinceReply += 1
             if self.pollsSinceReply % 4 == 0 {
                 self.requestStatus()
@@ -349,10 +356,13 @@ extension BleAudioCentral: CBCentralManagerDelegate {
     func centralManager(_ central: CBCentralManager, willRestoreState dict: [String: Any]) {
         if let list = dict[CBCentralManagerRestoredStatePeripheralsKey] as? [CBPeripheral],
            let p = list.first {
-            self.peripheral = p
+            // 2026-12-04（外部诊断确认）：恢复出来的 peripheral 是「僵尸对象」，
+            // state 显示 connected 但 GATT 会话已失效，discoverServices 只会返回旧缓存，
+            // setNotifyValue 也不会真的发 ATT 写。必须先 cancel，等 disconnect 后重新连。
             p.delegate = self
-            central.connect(p, options: nil)
-            self.state = "恢复连接…"
+            self.peripheral = p
+            self.state = "重建连接…"
+            central.cancelPeripheralConnection(p)
         }
     }
     func centralManagerDidUpdateState(_ central: CBCentralManager) {
@@ -456,8 +466,15 @@ extension BleAudioCentral: CBPeripheralDelegate {
                     error: Error?) {
         for c in service.characteristics ?? [] {
             if c.uuid == Self.txUUID {
+                guard c.properties.contains(.notify) else {
+                    print("[ble] tx has no notify property -> reconnect")
+                    retryStep = min(retryStep + 1, 4)
+                    central.cancelPeripheralConnection(peripheral)
+                    return
+                }
                 tx = c
                 peripheral.setNotifyValue(true, for: c)
+                subscribeDeadline = Date().addingTimeInterval(3)
             } else if c.uuid == Self.ctrlUUID {
                 ctrl = c
             }
