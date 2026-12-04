@@ -16,7 +16,35 @@ struct SettingsView: View {
                     row("空间", me?.spaceName ?? session.spaceName)
                 }
                 cardGroup("服务器") {
-                    row("地址", session.server)
+                    Button { serverDraft = session.server; editServer = true } label: {
+                        row("地址", session.server.isEmpty ? "未设置" : session.server)
+                    }
+                    .buttonStyle(.plain)
+                    Divider()
+                    Button { backupDraft = session.backupServer; editBackup = true } label: {
+                        row("备用地址", session.backupServer.isEmpty ? "未设置" : session.backupServer)
+                    }
+                    .buttonStyle(.plain)
+                }
+                .alert("主服务器地址", isPresented: $editServer) {
+                    TextField("http://192.168.1.49:8000", text: $serverDraft)
+                    Button("保存") {
+                        session.server = serverDraft.trimmedTrailingSlash
+                        APIClient.lastGood = nil
+                    }
+                    Button("取消", role: .cancel) {}
+                } message: {
+                    Text("家里 WiFi 用局域网地址；出门用备用地址")
+                }
+                .alert("备用地址（内网穿透）", isPresented: $editBackup) {
+                    TextField("http://xxxx.natappfree.cc", text: $backupDraft)
+                    Button("保存") {
+                        session.backupServer = backupDraft.trimmedTrailingSlash
+                        APIClient.lastGood = nil
+                    }
+                    Button("取消", role: .cancel) {}
+                } message: {
+                    Text("局域网连不上时自动切换到这个地址")
                 }
                 systemGroup
                 audioGroup
@@ -55,6 +83,10 @@ struct SettingsView: View {
     }
 
     @AppStorage("keep_audio_days") private var keepAudioDays: Int = 7
+    @State private var editServer = false
+    @State private var editBackup = false
+    @State private var serverDraft = ""
+    @State private var backupDraft = ""
     @AppStorage("upload_immediate_phone") private var immediateUpload = false
     @ObservedObject private var bleForSettings = BleAudioCentral.shared
 

@@ -14,48 +14,79 @@ enum APIError: LocalizedError {
     }
 }
 
-/// 极简 API 客户端：只用 URLSession + Codable，不引第三方。
+/// 极简 API 客户端：URLSession + Codable。
+///
+/// 2026-12-04 加双地址：家里局域网地址出门就不可达，
+/// 每次请求先试「上次成功的地址」，失败再试备用的内网穿透地址，
+/// 成功后记住，避免出门后整个 App 卡在"正在补传"。
 struct APIClient {
     let server: String
+    let backup: String
     let token: String
 
-    private func url(_ path: String) throws -> URL {
-        guard let u = URL(string: server.trimmedTrailingSlash + path) else { throw APIError.badURL }
+    /// 上次请求成功的地址（进程内缓存）
+    static var lastGood: String?
+
+    init(server: String, token: String, backup: String = "") {
+        self.server = server.trimmedTrailingSlash
+        self.backup = backup.trimmedTrailingSlash
+        self.token = token
+    }
+
+    private func candidates() -> [String] {
+        var arr: [String] = []
+        if let g = Self.lastGood, !g.isEmpty { arr.append(g) }
+        if !server.isEmpty, !arr.contains(server) { arr.append(server) }
+        if !backup.isEmpty, !arr.contains(backup) { arr.append(backup) }
+        return arr
+    }
+
+    private func mkurl(_ base: String, _ path: String) throws -> URL {
+        guard let u = URL(string: base + path) else { throw APIError.badURL }
         return u
     }
 
-    private func request(_ path: String, method: String = "GET", body: Data? = nil) throws -> URLRequest {
-        var req = URLRequest(url: try url(path))
-        req.httpMethod = method
-        req.timeoutInterval = 30
-        req.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
-        if let body {
-            req.httpBody = body
-            req.setValue("application/json", forHTTPHeaderField: "Content-Type")
+    /// 真正的发请求：网络层错误才换地址重试；HTTP 4xx/5xx 不换（换也没用）
+    private func send(_ path: String, method: String = "GET", body: Data? = nil) async throws -> (Data, URLResponse) {
+        var lastError: Error = APIError.badURL
+        for base in candidates() {
+            var req = URLRequest(url: try mkurl(base, path))
+            req.httpMethod = method
+            req.timeoutInterval = 15
+            req.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+            if let body {
+                req.httpBody = body
+                req.setValue("application/json", forHTTPHeaderField: "Content-Type")
+            }
+            do {
+                let (data, resp) = try await URLSession.shared.data(for: req)
+                if let http = resp as? HTTPURLResponse, !(200..<300).contains(http.statusCode) {
+                    // 服务端明确拒绝：不再换地址
+                    throw APIError.http(http.statusCode, String(data: data, encoding: .utf8) ?? "")
+                }
+                Self.lastGood = base
+                return (data, resp)
+            } catch let e as APIError {
+                throw e
+            } catch {
+                lastError = error
+                continue
+            }
         }
-        return req
+        throw lastError
     }
 
     func get<T: Decodable>(_ path: String, as type: T.Type) async throws -> T {
-        let (data, resp) = try await URLSession.shared.data(for: try request(path))
-        try Self.check(data, resp)
+        let (data, _) = try await send(path)
         do { return try JSONDecoder().decode(T.self, from: data) }
         catch { throw APIError.decoding(String(describing: error)) }
     }
 
     func post<T: Decodable>(_ path: String, json: [String: Any], as type: T.Type) async throws -> T {
         let body = try JSONSerialization.data(withJSONObject: json)
-        let (data, resp) = try await URLSession.shared.data(for: try request(path, method: "POST", body: body))
-        try Self.check(data, resp)
+        let (data, _) = try await send(path, method: "POST", body: body)
         do { return try JSONDecoder().decode(T.self, from: data) }
         catch { throw APIError.decoding(String(describing: error)) }
-    }
-
-    private static func check(_ data: Data, _ resp: URLResponse) throws {
-        guard let http = resp as? HTTPURLResponse else { return }
-        guard (200..<300).contains(http.statusCode) else {
-            throw APIError.http(http.statusCode, String(data: data, encoding: .utf8) ?? "")
-        }
     }
 }
 
