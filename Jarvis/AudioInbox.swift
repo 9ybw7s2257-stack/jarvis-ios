@@ -261,9 +261,11 @@ final class AudioInbox: ObservableObject, @unchecked Sendable {
                 _ = try await api.postMultipart("/v1/rec/segment", fileURL: url,
                                                 fields: ["seq": "\(ts)"])
                 await MainActor.run {
+                    self.markAttempted(ts)
                     self.lastSyncedAt = Date()
                     self.uploadNote = "端侧识别失败，已交服务器转写"
                     self.refreshCounts()
+                    self.scanUntranscribed()
                 }
             } catch {
                 await MainActor.run {
@@ -320,13 +322,24 @@ final class AudioInbox: ObservableObject, @unchecked Sendable {
             return
         }
         let known = Set(store.items.map { $0.seq })
-        let attempted = Set(((UserDefaults.standard.array(forKey: retriedKey) as? [Int]) ?? []).map { Int64($0) })
+        let attempted = Set(((UserDefaults.standard.array(forKey: retriedKey) as? [String]) ?? []).compactMap { Int64($0) })
         var missing = 0
         for f in files {
             guard let seq = Self.seq(from: f.lastPathComponent) else { continue }
             if !known.contains(seq) && !attempted.contains(seq) { missing += 1 }
         }
         untranscribed = missing
+    }
+
+    /// 记住这段已处理过（补转成功或已交服务器），避免"未转写"计数永远不降
+    private func markAttempted(_ seq: Int64) {
+        var arr = (UserDefaults.standard.array(forKey: retriedKey) as? [String]) ?? []
+        let key = String(seq)
+        if !arr.contains(key) {
+            arr.append(key)
+            if arr.count > 8000 { arr.removeFirst(arr.count - 8000) }
+            UserDefaults.standard.set(arr, forKey: retriedKey)
+        }
     }
 
     static func seq(from name: String) -> Int64? {
@@ -338,17 +351,19 @@ final class AudioInbox: ObservableObject, @unchecked Sendable {
     }
 
     /// 补转历史音频：逐段跑端侧 ASR，成功就入库并上传服务器
-    func retranscribeHistory(limit: Int = 200) {
+    func retranscribeHistory(limit: Int = 400) {
         guard !retranscribing else { return }
         retranscribing = true
         let dir = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
             .appendingPathComponent("audio", isDirectory: true)
         let files = ((try? FileManager.default.contentsOfDirectory(at: dir, includingPropertiesForKeys: nil)) ?? []).sorted { $0.lastPathComponent < $1.lastPathComponent }
         let known = Set(store.items.map { $0.seq })
+        let attempted = Set(((UserDefaults.standard.array(forKey: retriedKey) as? [String]) ?? []).compactMap { Int64($0) })
         var todo: [URL] = []
         for f in files {
             guard let seq = Self.seq(from: f.lastPathComponent) else { continue }
-            if !known.contains(seq) { todo.append(f) }
+            if known.contains(seq) || attempted.contains(seq) { continue }
+            todo.append(f)
             if todo.count >= limit { break }
         }
         guard !todo.isEmpty else {
@@ -368,13 +383,15 @@ final class AudioInbox: ObservableObject, @unchecked Sendable {
             }
             let url = todo[done]
             done += 1
-            retranscribeNote = "补转历史 \(done)/\(todo.count)…"
-            asr.transcribe(fileURL: url) { [weak self] text in
+            DispatchQueue.main.async { self.retranscribeNote = "补转历史 \(done)/\(todo.count)…" }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) {
+            self.asr.transcribe(fileURL: url) { [weak self] text in
                 guard let self else { return }
                 if let text, !text.isEmpty {
                     let seq = Self.seq(from: url.lastPathComponent) ?? 0
                     let at = Date(timeIntervalSince1970: Double(seq) / 1000)
                     if let item = self.store.append(text: text, at: at) {
+                        self.markAttempted(seq)
                         self.upload(item: item)
                     }
                 } else {
@@ -382,6 +399,7 @@ final class AudioInbox: ObservableObject, @unchecked Sendable {
                     self.uploadAudioFallback(url: url)
                 }
                 next()
+            }
             }
         }
         next()
