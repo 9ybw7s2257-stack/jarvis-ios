@@ -32,6 +32,7 @@ struct RootView: View {
         .task {
             speechOK = await PhoneASR.requestAuth()
             inbox.configure(api: session.api())
+            await inbox.backfill(days: 7)   // 换手机/断连/重装都能恢复历史
             ble.api = session.api()
             notify.watchPush = { title, body in
                 ble.pushNotificationToWatch(title: title, body: body)

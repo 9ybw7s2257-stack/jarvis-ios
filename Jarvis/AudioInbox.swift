@@ -159,6 +159,44 @@ final class AudioInbox: ObservableObject {
         }
     }
 
+    /// 从服务器补拉历史（换手机 / BLE 没传成功 / 重装 App 都能恢复）
+    /// 拉最近 N 天，按 seq 去重后写入本地库（标记已上传，不再回传）
+    func backfill(days: Int = 7) async {
+        guard let api else { return }
+        let cal = Calendar.current
+        let fmt = DateFormatter()
+        fmt.dateFormat = "yyyy-MM-dd"
+        fmt.timeZone = .current
+
+        var added = 0
+        for offset in 0..<days {
+            guard let d = cal.date(byAdding: .day, value: -offset, to: Date()) else { continue }
+            let day = fmt.string(from: d)
+            guard let resp = try? await api.get("/v1/rec/segments?day=\(day)&limit=500", as: SegmentsResponse.self) else { continue }
+            for seg in (resp.segments ?? []) {
+                guard let seq = seg.seq, let text = seg.text, !text.isEmpty else { continue }
+                if store.contains(seq: seq) { continue }
+                let at = Self.parseISO(seg.startedAt) ?? d
+                if store.append(text: text, at: at, seq: seq) != nil {
+                    added += 1
+                }
+            }
+        }
+        await MainActor.run {
+            self.refreshCounts()
+            self.lastText = added > 0 ? "已从服务器补拉 \(added) 句" : self.lastText
+        }
+    }
+
+    static func parseISO(_ s: String?) -> Date? {
+        guard let s else { return nil }
+        let f = ISO8601DateFormatter()
+        f.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        if let d = f.date(from: s) { return d }
+        f.formatOptions = [.withInternetDateTime]
+        return f.date(from: s)
+    }
+
     func retryPending() {
         guard let api, !syncing else { return }
         let todo = store.pending

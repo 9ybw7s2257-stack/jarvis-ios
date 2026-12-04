@@ -58,10 +58,15 @@ struct TodayView: View {
                 .padding(.horizontal)
                 .padding(.bottom, 24)
             }
-            .background(Color(.systemGroupedBackground))
+            .background(DS.canvas)
             .navigationTitle("今天")
             .navigationBarTitleDisplayMode(.large)
             .refreshable { await load() }
+            .refreshable {
+                await inbox.backfill(days: 7)
+                await load()
+                await loadTasks()
+            }
             .task {
                 await load()
                 await loadTasks()
@@ -73,15 +78,43 @@ struct TodayView: View {
     // MARK: - 顶部
 
     private var header: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            HStack {
-                Text(todayText).font(.subheadline).foregroundStyle(.secondary)
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(alignment: .top) {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(todayText)
+                        .font(.system(size: 12, weight: .medium))
+                        .foregroundStyle(.white.opacity(0.75))
+                    Text(spanText)
+                        .font(.system(size: 26, weight: .bold))
+                        .foregroundStyle(.white)
+                }
                 Spacer()
                 recordingPill
             }
-            Text(spanText).font(.title3).bold()
+            HStack(spacing: 10) {
+                statPill(icon: "text.bubble", value: "\(inbox.todayCount)", label: "句")
+                statPill(icon: "list.bullet.rectangle", value: "\(notes.count)", label: "段小结")
+                statPill(icon: "battery.75", value: ble.watchBattery >= 0 ? "\(ble.watchBattery)%" : "—", label: "表电量")
+            }
         }
-        .padding(.top, 4)
+        .padding(18)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(DS.heroGradient)
+        .clipShape(RoundedRectangle(cornerRadius: 26, style: .continuous))
+        .padding(.top, 6)
+    }
+
+    private func statPill(icon: String, value: String, label: String) -> some View {
+        HStack(spacing: 6) {
+            Image(systemName: icon).font(.system(size: 11, weight: .semibold))
+            Text(value).font(.system(size: 14, weight: .bold))
+            Text(label).font(.system(size: 11)).foregroundStyle(.white.opacity(0.7))
+        }
+        .foregroundStyle(.white)
+        .padding(.horizontal, 10)
+        .padding(.vertical, 7)
+        .background(Color.white.opacity(0.16))
+        .clipShape(Capsule())
     }
 
     private var recordingText: String {

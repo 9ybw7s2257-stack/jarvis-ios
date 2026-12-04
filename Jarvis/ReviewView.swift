@@ -39,6 +39,7 @@ struct ReviewView: View {
                 actionSection
             }
             .navigationTitle("回顾")
+            .background(DS.canvas)
             .refreshable { await load() }
             .task { await load() }
             .overlay { if loading { ProgressView() } }

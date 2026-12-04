@@ -35,6 +35,10 @@ final class TranscriptStore {
         items = s.split(separator: "\n").compactMap { try? dec.decode(Item.self, from: Data($0.utf8)) }
     }
 
+    func contains(seq: Int64) -> Bool {
+        items.contains { $0.seq == seq }
+    }
+
     @discardableResult
     func append(text: String, at date: Date = Date(), seq: Int64? = nil) -> Item? {
         let t = text.trimmingCharacters(in: .whitespacesAndNewlines)

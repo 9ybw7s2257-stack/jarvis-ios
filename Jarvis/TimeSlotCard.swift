@@ -1,7 +1,7 @@
 import SwiftUI
 
-/// 时段卡：一个时间段一张卡（聊了什么 / 几句 / 几件待办 / 原文入口）
-/// 抄饭耳的「一个时段一张卡」，替代原来的句子列表。
+/// 时段卡（照抄饭耳卡片语言）
+/// 结构：元信息行（时段 + chevron）→ 正文（前 2 句）→ 底部（句数/字数 + 看原文）
 struct TimeSlotCard: View {
     let hour: Int
     let items: [TranscriptStore.Item]
@@ -12,51 +12,55 @@ struct TimeSlotCard: View {
         String(format: "%02d:00 - %02d:00", hour, hour + 1)
     }
 
-    private var preview: String {
+    private var headline: String {
         let texts = items.map { $0.text }.filter { !$0.isEmpty }
-        if texts.isEmpty { return "（这一段没有识别到人声）" }
-        return texts.prefix(3).joined(separator: "，")
+        return texts.first ?? "这一段比较安静"
     }
 
-    private var totalChars: Int {
+    private var detail: String {
+        let texts = items.map { $0.text }.filter { !$0.isEmpty }
+        guard texts.count > 1 else { return "" }
+        return texts.dropFirst().prefix(2).joined(separator: " ")
+    }
+
+    private var chars: Int {
         items.reduce(0) { $0 + $1.text.count }
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack {
-                if isMeeting {
-                    Text("会议").font(.caption2).bold()
-                        .padding(.horizontal, 6).padding(.vertical, 2)
-                        .background(Color.blue.opacity(0.15))
-                        .clipShape(Capsule())
+        DSCard {
+            VStack(alignment: .leading, spacing: 10) {
+                HStack(spacing: 6) {
+                    if isMeeting {
+                        DSChip(text: "会议", tone: .blue)
+                    }
+                    DSMetaRow(text: rangeText)
                 }
-                Text(rangeText).font(.subheadline).bold()
-                Spacer()
-                Text("\(items.count) 句").font(.caption).foregroundStyle(.secondary)
-                if todoCount > 0 {
-                    Text("\(todoCount) 件待办")
-                        .font(.caption2)
-                        .padding(.horizontal, 6).padding(.vertical, 2)
-                        .background(Color.orange.opacity(0.15))
-                        .clipShape(Capsule())
+                Text(headline)
+                    .font(.system(size: 16, weight: .semibold))
+                    .foregroundStyle(DS.ink)
+                    .lineLimit(2)
+                if detail.isEmpty == false {
+                    Text(detail)
+                        .font(.system(size: 13))
+                        .foregroundStyle(DS.sub)
+                        .lineLimit(2)
+                }
+                HStack(spacing: 8) {
+                    Label("\(items.count) 句", systemImage: "text.bubble")
+                        .font(.system(size: 12))
+                        .foregroundStyle(DS.sub)
+                    Text("·").foregroundStyle(DS.sub.opacity(0.4))
+                    Text("\(chars) 字").font(.system(size: 12)).foregroundStyle(DS.sub)
+                    if todoCount > 0 {
+                        DSChip(text: "\(todoCount) 件待办", tone: .orange)
+                    }
+                    Spacer()
+                    Text("看原文")
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundStyle(DS.blue)
                 }
             }
-            Text(preview)
-                .font(.callout)
-                .lineLimit(2)
-                .foregroundStyle(.secondary)
-            HStack(spacing: 12) {
-                Label("\(totalChars) 字", systemImage: "text.alignleft")
-                Spacer()
-                Text("看原文 ›").font(.caption).foregroundStyle(.blue)
-            }
-            .font(.caption2)
-            .foregroundStyle(.secondary)
         }
-        .padding(14)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Color(.secondarySystemGroupedBackground))
-        .clipShape(RoundedRectangle(cornerRadius: 16))
     }
 }
