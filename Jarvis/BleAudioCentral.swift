@@ -1,6 +1,7 @@
 import Foundation
 import Combine
 import CoreBluetooth
+import os
 
 /// 手表 ⇄ 手机 BLE 音频接收端（iOS 侧）
 ///
@@ -10,6 +11,8 @@ import CoreBluetooth
 /// 为什么用 ack 流控：BLE notify 会丢包，音频块丢了就是一段录音静音/变调；
 /// 每块回 1 字节 ack 虽然慢一点（10~30KB/s），但 AAC 32kbps 只有 4KB/s，够用。
 final class BleAudioCentral: NSObject, ObservableObject {
+
+    private let bleLog = Logger(subsystem: "com.jarvis.ble", category: "central")
 
     static let serviceUUID = CBUUID(string: "6a4f0101-9c3e-4b1a-9f1e-2b7d5c8e0a01")
     static let txUUID = CBUUID(string: "6a4f0102-9c3e-4b1a-9f1e-2b7d5c8e0a01")
@@ -285,6 +288,7 @@ final class BleAudioCentral: NSObject, ObservableObject {
         let line = f.string(from: Date()) + "  " + s
         eventLog.append(line)
         if eventLog.count > 20 { eventLog.removeFirst(eventLog.count - 20) }
+        bleLog.notice("EVT \(s, privacy: .public)")   // 进 syslog，USB 可抓
         print("[ble] " + s)
     }
 
