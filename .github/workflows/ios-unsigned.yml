@@ -13,7 +13,7 @@ on:
 
 jobs:
   build:
-        runs-on: macos-15-intel   # arm64 runner 排队极慢，Intel 免费档更快（公开仓库）
+            runs-on: macos-15   # macOS 15 (arm64)；macos-13 已退役，macos-15-intel 标签不存在
     steps:
       - uses: actions/checkout@v4
 
