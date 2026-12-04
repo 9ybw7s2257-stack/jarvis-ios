@@ -106,7 +106,8 @@ struct SettingsView: View {
 
     private var initial: String {
         let n = me?.displayName ?? session.userName
-        return n.isEmpty ? "J" : String(n.prefix(1))
+        if let first = n.first { return "\(first)" }
+        return "J"
     }
 
     private func cardGroup<Content: View>(_ title: String, @ViewBuilder content: () -> Content) -> some View {

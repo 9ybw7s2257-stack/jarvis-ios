@@ -14,7 +14,8 @@ struct TimeSlotCard: View {
     @State private var showAll = false
 
     private var rangeText: String {
-        String(format: "%02d:00 - %02d:00", hour, hour + 1)
+        let pad = { (n: Int) -> String in n < 10 ? "0\(n)" : "\(n)" }
+        return pad(hour) + ":00 - " + pad(hour + 1) + ":00"
     }
 
     private var headline: String {

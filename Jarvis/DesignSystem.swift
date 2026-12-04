@@ -25,8 +25,13 @@ enum DS {
 
 /// 统一卡片容器
 struct DSCard<Content: View>: View {
-    var padding: CGFloat = 16
-    @ViewBuilder var content: Content
+    var padding: CGFloat
+    let content: Content
+
+    init(padding: CGFloat = 16, @ViewBuilder content: () -> Content) {
+        self.padding = padding
+        self.content = content()
+    }
 
     var body: some View {
         content
