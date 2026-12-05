@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>CFBundleDevelopmentRegion</key><string>zh_CN</string>
+  <key>CFBundleDisplayName</key><string>Jarvis</string>
+  <key>CFBundleExecutable</key><string>$(EXECUTABLE_NAME)</string>
+  <key>CFBundleIdentifier</key><string>$(PRODUCT_BUNDLE_IDENTIFIER)</string>
+  <key>CFBundleInfoDictionaryVersion</key><string>6.0</string>
+  <key>CFBundleName</key><string>$(PRODUCT_NAME)</string>
+  <key>CFBundlePackageType</key><string>APPL</string>
+  <key>CFBundleShortVersionString</key><string>0.1.0</string>
+  <key>CFBundleVersion</key><string>1</string>
+
+  <!-- 手表 App 标识：单 target watchOS App + 配对 iPhone App -->
+  <key>WKApplication</key><true/>
+  <key>WKCompanionAppBundleIdentifier</key><string>com.houmingzhan.jarvis</string>
+
+  <!-- 运动期间保持 App 常驻（HKWorkoutSession 后台运行） -->
+  <key>WKBackgroundModes</key>
+  <array>
+    <string>workout-processing</string>
+  </array>
+
+  <key>NSMicrophoneUsageDescription</key>
+  <string>按住说话需要用麦克风录音发给你的助理</string>
+  <key>NSHealthShareUsageDescription</key>
+  <string>读取心率/运动数据，让手表 App 在运动期间保持常驻</string>
+  <key>NSHealthUpdateUsageDescription</key>
+  <string>记录运动数据用于常驻与健康回顾</string>
+</dict>
+</plist>

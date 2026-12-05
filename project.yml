@@ -52,6 +52,32 @@ targets:
       - sdk: WidgetKit.framework
       - target: JarvisWidgets
         embed: true
+      - target: JarvisWatch
+        embed: true
+        copy:
+          destination: productsDirectory
+          subpath: "$(CONTENTS_FOLDER_PATH)/Watch"
+
+  JarvisWatch:
+    type: application
+    platform: watchOS
+    deploymentTarget: "10.0"
+    sources:
+      - path: JarvisWatch
+        excludes:
+          - "Info.plist"
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.houmingzhan.jarvis.watchkitapp
+        PRODUCT_NAME: JarvisWatch
+        INFOPLIST_FILE: JarvisWatch/Info.plist
+        GENERATE_INFOPLIST_FILE: NO
+        CODE_SIGN_ENTITLEMENTS: ""
+        TARGETED_DEVICE_FAMILY: "4"
+        SKIP_INSTALL: YES
+    dependencies:
+      - sdk: HealthKit.framework
+      - sdk: WatchConnectivity.framework
 
   JarvisWidgets:
     type: app-extension
@@ -81,6 +107,7 @@ schemes:
     build:
       targets:
         Jarvis: all
+        JarvisWatch: all
     run:
       config: Release
     archive:
