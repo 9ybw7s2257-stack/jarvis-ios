@@ -1,5 +1,24 @@
 import AVFoundation
 import SwiftUI
+import Combine
+
+/// 全局只允许一条录音在播：点新的会自动停掉上一条
+final class AudioPlaybackCenter: ObservableObject {
+    static let shared = AudioPlaybackCenter()
+    @Published var currentID: UUID?
+    private var player: AVPlayer?
+    func play(id: UUID, player p: AVPlayer) {
+        if let old = player, currentID != id { old.pause() }
+        player = p
+        currentID = id
+    }
+    func stop(id: UUID) {
+        if currentID == id {
+            player?.pause()
+            currentID = nil
+        }
+    }
+}
 
 /// 原始录音播放条：支持本地文件 + 服务器地址（AVAudioPlayer 不能播 http，必须用 AVPlayer）
 struct AudioClipBar: View {
@@ -12,6 +31,8 @@ struct AudioClipBar: View {
     @State private var current: Double = 0
     @State private var timeObserver: Any?
     @State private var loadError = false
+    @State private var myID = UUID()
+    @ObservedObject private var center = AudioPlaybackCenter.shared
 
     var body: some View {
         HStack(spacing: 10) {
@@ -38,6 +59,9 @@ struct AudioClipBar: View {
         }
         .onAppear { prepare() }
         .onDisappear { stop() }
+        .onChange(of: center.currentID) { cur in
+            if cur != myID && playing { pauseOnly() }
+        }
     }
 
     private var durationText: String {
@@ -76,12 +100,19 @@ struct AudioClipBar: View {
             playing = false
         } else {
             if duration > 0, current >= duration - 0.2 { p.seek(to: .zero); current = 0; progress = 0 }
+            AudioPlaybackCenter.shared.play(id: myID, player: p)
             p.play()
             playing = true
         }
     }
 
+    private func pauseOnly() {
+        player?.pause()
+        playing = false
+    }
+
     private func stop() {
+        AudioPlaybackCenter.shared.stop(id: myID)
         player?.pause()
         playing = false
         if let o = timeObserver, let p = player { p.removeTimeObserver(o) }
