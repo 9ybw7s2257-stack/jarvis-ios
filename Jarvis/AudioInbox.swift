@@ -48,6 +48,9 @@ final class AudioInbox: ObservableObject, @unchecked Sendable {
 
     // 句子组装
     private var buffer = ""
+    /// SenseVoice 的语种/情感/事件，按句子 seq 暂存，随文字一起上传
+    private var pendingMeta: SenseVoiceResult?
+    private var metaBySeq: [Int64: SenseVoiceResult] = [:]
     private var bufferStarted: Date?
     private var flushWork: DispatchWorkItem?
 
@@ -97,26 +100,26 @@ final class AudioInbox: ObservableObject, @unchecked Sendable {
             DispatchQueue.main.asyncAfter(deadline: .now() + 45) { [weak self] in
                 guard let self, self.processing else { return }
                 NSLog("[jarvis] asr watchdog skip %@", url.lastPathComponent)
-                self.finish(url: url, text: nil)
+                self.finish(url: url, text: nil, meta: nil)
             }
             self.asr.transcribe(fileURL: url) { [weak self] outcome in
                 guard let self else { return }
                 switch outcome {
-                case .text(let t): self.finish(url: url, text: t)
-                case .empty:       self.finish(url: url, text: nil)
-                case .undecodable: self.finish(url: url, text: nil)
+                case .text(let r): self.finish(url: url, text: r.text, meta: r)
+                case .empty:       self.finish(url: url, text: nil, meta: nil)
+                case .undecodable: self.finish(url: url, text: nil, meta: nil)
                 }
             }
         }
     }
 
-    private func finish(url: URL, text: String?) {
+    private func finish(url: URL, text: String?, meta: SenseVoiceResult?) {
         DispatchQueue.main.async { [weak self] in
-            self?.finishOnMain(url: url, text: text)
+            self?.finishOnMain(url: url, text: text, meta: meta)
         }
     }
 
-    private func finishOnMain(url: URL, text: String?) {
+    private func finishOnMain(url: URL, text: String?, meta: SenseVoiceResult?) {
         guard processing else { return }   // 防 watchdog 与正常回调重复收尾
         if queue.isEmpty == false { queue.removeFirst() }
         processing = false
@@ -142,7 +145,7 @@ final class AudioInbox: ObservableObject, @unchecked Sendable {
         }
 
         lastSyncedAt = Date()
-        appendFragment(text)
+        appendFragment(text, meta: meta)
 
         // B 方案：端侧结果可疑 → 服务器复核，取更完整的那份
         let ts = meta[url]?.ts ?? Int64(Date().timeIntervalSince1970 * 1000)
@@ -279,6 +282,10 @@ final class AudioInbox: ObservableObject, @unchecked Sendable {
         let at = bufferStarted ?? Date()
         bufferStarted = nil
         guard let item = store.append(text: text, at: at) else { return }
+        if let m = pendingMeta {
+            metaBySeq[item.seq] = m
+            pendingMeta = nil
+        }
         setMain { [weak self] in
             self?.lastText = text
             self?.refreshCounts()
@@ -295,8 +302,13 @@ final class AudioInbox: ObservableObject, @unchecked Sendable {
             iso.formatOptions = [.withInternetDateTime]
             // 关键：补转的历史句子必须带原始时间，否则服务器按"现在"入库，
             // 回顾页按天查永远看不到这些历史内容（2026-12-05 实测）
-            let body: [String: Any] = ["seq": item.seq, "text": item.text,
+            var body: [String: Any] = ["seq": item.seq, "text": item.text,
                                        "asr": "phone", "started_at": iso.string(from: item.at)]
+            if let m = metaBySeq[item.seq] {
+                body["lang"] = m.lang
+                body["emotion"] = m.emotion
+                body["events"] = m.events.joined(separator: ",")
+            }
             do {
                 _ = try await api.post("/v1/rec/segment/text", json: body, as: UploadAck.self)
                 await MainActor.run {
@@ -552,7 +564,7 @@ final class AudioInbox: ObservableObject, @unchecked Sendable {
                     next()
                     return
                 }
-                let text: String? = { if case .text(let t) = outcome { return t }; return nil }()
+                let text: String? = { if case .text(let r) = outcome { return r.text }; return nil }()
                 if let text, !text.isEmpty {
                     let seq = Self.seq(from: url.lastPathComponent) ?? 0
                     let at = Date(timeIntervalSince1970: Double(seq) / 1000)

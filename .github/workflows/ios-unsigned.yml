@@ -23,7 +23,7 @@ jobs:
       - name: 下载 paraformer-zh 模型
         run: |
           set -euo pipefail
-          URL="https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/sherpa-onnx-paraformer-zh-int8-2025-10-07.tar.bz2"
+          URL="https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/sherpa-onnx-sense-voice-zh-en-ja-ko-yue-int8-2025-09-09.tar.bz2"
           curl -L --retry 3 -o /tmp/pf.tar.bz2 "$URL"
           mkdir -p /tmp/pf && tar -xjf /tmp/pf.tar.bz2 -C /tmp/pf
           mkdir -p Jarvis/Models

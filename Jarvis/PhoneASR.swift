@@ -25,7 +25,7 @@ final class PhoneASR {
     }
 
     enum Outcome {
-        case text(String)      // 识别出文字
+        case text(SenseVoiceResult)      // 识别出文字
         case empty             // 音频能解码，但没人声
         case undecodable       // 音频本身坏了/格式不支持
     }
@@ -35,10 +35,10 @@ final class PhoneASR {
         queue.async {
             while self.busy { Thread.sleep(forTimeInterval: 0.2) }
             self.busy = true
-            if ParaformerASR.shared.prepare() {
-                let t = ParaformerASR.shared.transcribe(fileURL: fileURL)
+            if SenseVoiceASR.shared.prepare() {
+                let r = SenseVoiceASR.shared.transcribe(fileURL: fileURL)
                 self.busy = false
-                if let t, !t.isEmpty { completion(.text(t)) } else { completion(.empty) }
+                if let r, !r.text.isEmpty { completion(.text(r)) } else { completion(.empty) }
                 return
             }
             var chunks = (try? Self.splitToWav(fileURL: fileURL, seconds: 45)) ?? []
