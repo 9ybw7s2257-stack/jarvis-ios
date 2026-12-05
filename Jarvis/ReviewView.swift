@@ -221,20 +221,22 @@ struct ReviewView: View {
         // 回顾页要快：网络最多等 6 秒，超时就按离线展示
         let api = APIClient(server: session.server, token: session.token,
                             backup: session.backupServer, timeout: 6)
+        // 分段数据量大（一天上千条），单独给更长超时，避免被 6 秒误判离线
+        let segAPI = APIClient(server: session.server, token: session.token,
+                               backup: session.backupServer, timeout: 25)
         defer { Task { @MainActor in loading = false } }
         if wanted != day { return }
 
         let notesResp = try? await api.get("/v1/rec/notes?day=\(wanted)", as: NotesResponse.self)
-        let segResp = try? await api.get("/v1/rec/segments?day=\(wanted)&limit=500", as: SegmentsResponse.self)
+        let segResp = try? await segAPI.get("/v1/rec/segments?day=\(wanted)&limit=2000", as: SegmentsResponse.self)
 
         // 服务器不通（断网/服务挂）→ 回退到手机本地副本，保证"回顾"永远能看
         if notesResp == nil && segResp == nil {
             offline = true
             notes = []
-            segments = local
-            total = local.count
-            review = nil
-            errorText = local.isEmpty ? "离线，且本地没有这一天的记录" : nil
+            // 之前已经加载过服务器数据就保留，别因为一次超时把整页清空
+            if segments.isEmpty { segments = local; total = local.count }
+            errorText = segments.isEmpty ? "离线，且本地没有这一天的记录" : nil
             return
         }
         offline = false
@@ -345,6 +347,10 @@ struct SegRow: View {
             }
             if let url = audioURL {
                 AudioClipBar(url: url)
+            } else {
+                Text("无本地音频（这段没传到手机）")
+                    .font(.system(size: 10))
+                    .foregroundStyle(.secondary)
             }
         }
     }
