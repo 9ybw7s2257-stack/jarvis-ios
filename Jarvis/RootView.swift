@@ -64,6 +64,10 @@ struct RootView: View {
                 }
             }
             ble.api = session.api()
+            // 关键接线：BLE 收到的音频必须交给 AudioInbox，否则文件被 ACK 掉但没人转写
+            ble.onFile = { name, data, wake, ts in
+                inbox.ingest(name: name, data: data, wake: wake, ts: ts)
+            }
             notify.watchPush = { title, body in
                 ble.pushNotificationToWatch(title: title, body: body)
             }
