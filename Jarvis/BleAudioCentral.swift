@@ -27,6 +27,8 @@ final class BleAudioCentral: NSObject, ObservableObject {
     @Published var watchBattery: Int = -1
     @Published var watchRecording: Bool = false
     @Published var watchQueue: Int = 0
+    /// 手表标记的"问句"时间戳；对应文件转写后走问答而不是归档
+    var pendingVoiceTs: Int64 = 0
     @Published var lastStatusAt: Date? = nil
 
     var api: APIClient?

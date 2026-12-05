@@ -166,7 +166,7 @@ final class AudioInbox: ObservableObject, @unchecked Sendable {
         guard let api else { return }
         Task {
             do {
-                let r = try await api.post("/v1/chat", json: ["text": question, "kind": "ask"], as: ChatReply.self)
+                let r = try await api.post("/v1/chat", json: ["text": question, "kind": "ask"], as: VoiceAskReply.self)
                 let answer = (r.reply ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
                 BleAudioCentral.shared.sendSay(answer.isEmpty ? "我没听清" : String(answer.prefix(80)))
             } catch {
@@ -605,7 +605,7 @@ struct UploadAck: Decodable {
     let seq: Int64?
 }
 
-struct ChatReply: Decodable {
+struct VoiceAskReply: Decodable {
     let reply: String?
 }
 
