@@ -319,18 +319,74 @@ struct HourSegmentsView: View {
     let hour: Int
     let items: [SegmentItem]
 
+    @State private var expanded: Int64?
+
+    private var blocks: [SpeechBlock] { groupBlocks(items) }
+
     var body: some View {
         List {
-            ForEach(items) { seg in
-                SegRow(time: ReviewHelper.hhmm(seg.startedAt),
-                       text: ReviewHelper.segText(seg.text),
-                       localAudio: inbox.audioURL(near: ReviewHelper.date(fromISO: seg.startedAt) ?? Date()),
-                       seq: seg.seq,
-                       date: ReviewHelper.date(fromISO: seg.startedAt))
+            ForEach(blocks) { b in
+                if expanded == b.id {
+                    // 手动拆开：逐条显示原始片段
+                    ForEach(items.filter { b.seqs.contains($0.seq ?? -1) }) { seg in
+                        SegRow(time: ReviewHelper.hhmm(seg.startedAt),
+                               text: ReviewHelper.segText(seg.text),
+                               localAudio: inbox.audioURL(near: ReviewHelper.date(fromISO: seg.startedAt) ?? Date()),
+                               seq: seg.seq,
+                               date: ReviewHelper.date(fromISO: seg.startedAt))
+                    }
+                } else {
+                    SegRow(time: ReviewHelper.hhmm(b.startedAt),
+                           text: b.text,
+                           localAudio: inbox.audioURL(near: ReviewHelper.date(fromISO: b.startedAt) ?? Date()),
+                           seq: b.id,
+                           date: ReviewHelper.date(fromISO: b.startedAt))
+                        .contextMenu {
+                            if b.seqs.count > 1 {
+                                Button("拆成 \(b.seqs.count) 条") { expanded = b.id }
+                            }
+                            Button("复制这段文字") { UIPasteboard.general.string = b.text }
+                        }
+                }
             }
         }
         .navigationTitle(ReviewHelper.hourOnly(hour))
     }
+}
+
+struct SpeechBlock: Identifiable {
+    let id: Int64          // 第一段的 seq
+    let seqs: [Int64]
+    let text: String
+    let startedAt: String?
+}
+
+func groupBlocks(_ segs: [SegmentItem], gap: TimeInterval = 4) -> [SpeechBlock] {
+    var out: [SpeechBlock] = []
+    var cur: [SegmentItem] = []
+    let df = ISO8601DateFormatter()
+    df.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+    func flush() {
+        guard let first = cur.first else { return }
+        out.append(SpeechBlock(id: first.seq ?? 0,
+                               seqs: cur.compactMap { $0.seq },
+                               text: cur.map { ($0.text ?? "").trimmingCharacters(in: .whitespaces) }.joined(),
+                               startedAt: first.startedAt))
+        cur = []
+    }
+    for seg in segs {
+        let t = (seg.text ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        if t.isEmpty { continue }
+        guard let d = df.date(from: seg.startedAt ?? "") ?? ReviewHelper.date(fromISO: seg.startedAt) else {
+            cur.append(seg); continue
+        }
+        if let last = cur.last, let ld = df.date(from: last.startedAt ?? "") ?? ReviewHelper.date(fromISO: last.startedAt) {
+            if d.timeIntervalSince(ld) > gap { flush() }
+        }
+        cur.append(seg)
+    }
+    flush()
+    return out
 }
 
 struct SegRow: View {
