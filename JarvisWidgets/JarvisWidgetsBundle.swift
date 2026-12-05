@@ -5,6 +5,9 @@ import ActivityKit
 @main
 struct JarvisWidgetsBundle: WidgetBundle {
     var body: some Widget {
+        if #available(iOS 17.0, *) {
+            JarvisTodayWidget()
+        }
         JarvisLiveActivity()
     }
 }
