@@ -114,6 +114,9 @@ struct SettingsView: View {
                 Text("包内后台模式：" + bundleModes)
                     .font(.system(size: 10))
                     .foregroundStyle(DS.sub)
+                Text("补传状态：\(inbox.pending == 0 ? "已同步" : "待传 \(inbox.pending) 段")")
+                    .font(.system(size: 10))
+                    .foregroundStyle(DS.sub)
                 if inbox.lastUploadError.isEmpty == false {
                     Text("补传失败：" + inbox.lastUploadError)
                         .font(.system(size: 10))

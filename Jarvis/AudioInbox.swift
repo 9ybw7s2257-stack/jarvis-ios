@@ -43,6 +43,7 @@ final class AudioInbox: ObservableObject, @unchecked Sendable {
     private var meta: [URL: (name: String, ts: Int64)] = [:]
     private var api: APIClient?
     private var syncing = false
+    private var uploadTimer: Timer?
 
     // 句子组装
     private var buffer = ""
@@ -55,6 +56,17 @@ final class AudioInbox: ObservableObject, @unchecked Sendable {
         self.api = api
         retryPending()
         scanUntranscribed()
+        // 每 60 秒检查一次：有积压就自动补传，不再需要手动触发
+        uploadTimer?.invalidate()
+        uploadTimer = Timer.scheduledTimer(withTimeInterval: 60, repeats: true) { [weak self] _ in
+            guard let self else { return }
+            if self.store.pending.isEmpty == false && !self.syncing {
+                self.uploadNote = "待传 \(self.store.pending.count) 段，正在补传…"
+                self.retryPending()
+            } else if self.store.pending.isEmpty {
+                self.uploadNote = ""
+            }
+        }
     }
 
     private func setMain(_ work: @escaping () -> Void) {

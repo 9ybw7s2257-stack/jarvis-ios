@@ -211,7 +211,7 @@ struct ReviewView: View {
         let wanted = day
         loading = true
         // 先把本地这一天的记录铺上去：切天立刻有内容，不再干等网络
-        let local = localSegments()
+        let local = localSegments().filter { !($0.text ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
         await MainActor.run {
             if wanted == day {
                 segments = local
@@ -241,7 +241,7 @@ struct ReviewView: View {
         }
         offline = false
         notes = notesResp?.notes ?? []
-        segments = segResp?.segments ?? local
+        segments = (segResp?.segments ?? local).filter { !($0.text ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
         total = segResp?.total ?? segments.count
 
         let got = try? await api.get("/v1/rec/review?day=\(day)", as: ReviewResponse.self)
@@ -347,10 +347,6 @@ struct SegRow: View {
             }
             if let url = audioURL {
                 AudioClipBar(url: url)
-            } else {
-                Text("无本地音频（这段没传到手机）")
-                    .font(.system(size: 10))
-                    .foregroundStyle(.secondary)
             }
         }
     }
