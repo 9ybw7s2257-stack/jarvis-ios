@@ -512,7 +512,11 @@ extension BleAudioCentral: CBPeripheralDelegate {
         let code = (error as NSError?)?.code ?? 0
         logEvent("notifyState notifying=\(characteristic.isNotifying) err=\(code)")
         if error != nil || !characteristic.isNotifying {
-            failCurrent("subscribe failed")
+            // 手机刚被唤醒/系统回收后订阅会丢：直接重连一次，比反复 setNotifyValue 可靠
+            logEvent("subscribe failed -> reconnect")
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) { [weak self] in
+                self?.forceReconnect()
+            }
             return
         }
         phase = .ready
