@@ -341,10 +341,10 @@ final class BleAudioCentral: NSObject, ObservableObject {
             ack()
             let want = (fileMeta["bytes"] as? Int) ?? -1
             if want >= 0 && buffer.count >= want {
-                bleLog.notice("file complete \(name, privacy: .public) got=\(buffer.count) want=\(want)")
                 collecting = false
                 received += 1
                 let name = (fileMeta["name"] as? String) ?? "seg.wav"
+                bleLog.notice("file complete \(name, privacy: .public) bytes=\(buffer.count)")
                 let wake = (fileMeta["wake"] as? Bool) ?? false
                 let ts = (fileMeta["ts"] as? Int64) ?? 0
                 onFile?(name, buffer, wake, ts)
