@@ -50,9 +50,6 @@ struct SettingsView: View {
                 systemGroup
                 cardGroup("原始音频") {
                     Toggle("音频存服务器（专业版，最长 7 天）", isOn: $uploadAudioServer)
-                        .onChange(of: uploadAudioServer) { _, v in
-                            UserDefaults.standard.set(v, forKey: "upload_audio_server")
-                        }
                 }
                 audioGroup
                 notifyGroup
