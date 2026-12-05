@@ -43,6 +43,7 @@ final class AudioInbox: ObservableObject, @unchecked Sendable {
     private var meta: [URL: (name: String, ts: Int64)] = [:]
     private var api: APIClient?
     private var syncing = false
+    private var processing = false
     private var uploadTimer: Timer?
 
     // 句子组装
@@ -83,25 +84,43 @@ final class AudioInbox: ObservableObject, @unchecked Sendable {
         guard (try? data.write(to: url)) != nil else { return }
         meta[url] = (name: name, ts: ts)
         queue.append(url)
-        setMain { [weak self] in self?.pending = self?.queue.count ?? 0 }
+        if pending != queue.count { pending = queue.count }
         drain()
     }
 
     private func drain() {
-        guard let url = queue.first else { return }
-        asr.transcribe(fileURL: url) { [weak self] outcome in
-            guard let self else { return }
-            switch outcome {
-            case .text(let t): self.finish(url: url, text: t)
-            case .empty:       self.finish(url: url, text: nil)
-            case .undecodable: self.finish(url: url, text: nil)   // 新录音：交服务器再试
+        // 只允许一个文件在转写；回调可能来自任意线程，统一回主线程推进队列
+        DispatchQueue.main.async { [weak self] in
+            guard let self, !self.processing, let url = self.queue.first else { return }
+            self.processing = true
+            // 45 秒还没回调（模型卡住/文件坏）就强制跳过，避免整个队列停死
+            DispatchQueue.main.asyncAfter(deadline: .now() + 45) { [weak self] in
+                guard let self, self.processing else { return }
+                NSLog("[jarvis] asr watchdog skip %@", url.lastPathComponent)
+                self.finish(url: url, text: nil)
+            }
+            self.asr.transcribe(fileURL: url) { [weak self] outcome in
+                guard let self else { return }
+                switch outcome {
+                case .text(let t): self.finish(url: url, text: t)
+                case .empty:       self.finish(url: url, text: nil)
+                case .undecodable: self.finish(url: url, text: nil)
+                }
             }
         }
     }
 
     private func finish(url: URL, text: String?) {
-        queue.removeFirst()
-        setMain { [weak self] in self?.pending = self?.queue.count ?? 0 }
+        DispatchQueue.main.async { [weak self] in
+            self?.finishOnMain(url: url, text: text)
+        }
+    }
+
+    private func finishOnMain(url: URL, text: String?) {
+        guard processing else { return }   // 防 watchdog 与正常回调重复收尾
+        if queue.isEmpty == false { queue.removeFirst() }
+        processing = false
+        if pending != queue.count { pending = queue.count }
 
         defer {
             // 音频保留策略：keepAudioDays > 0 才留下（放 Documents/audio），否则删
