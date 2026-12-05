@@ -35,7 +35,7 @@ final class SenseVoiceASR {
         }
         let sv = sherpaOnnxOfflineSenseVoiceModelConfig(model: onnx.path, language: "auto",
                                                         useInverseTextNormalization: true)
-        var mc = sherpaOnnxOfflineModelConfig(tokens: tokens.path, senseVoice: sv, numThreads: 2)
+        var mc = sherpaOnnxOfflineModelConfig(tokens: tokens.path, numThreads: 2, senseVoice: sv)
         mc.debug = 0
         var cfg = sherpaOnnxOfflineRecognizerConfig(featConfig: sherpaOnnxFeatureConfig(), modelConfig: mc)
         recognizer = SherpaOnnxOfflineRecognizer(config: &cfg)

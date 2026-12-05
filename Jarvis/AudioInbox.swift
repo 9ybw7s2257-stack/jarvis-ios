@@ -115,11 +115,11 @@ final class AudioInbox: ObservableObject, @unchecked Sendable {
 
     private func finish(url: URL, text: String?, meta: SenseVoiceResult?) {
         DispatchQueue.main.async { [weak self] in
-            self?.finishOnMain(url: url, text: text, meta: meta)
+            self?.finishOnMain(url: url, text: text, asrMeta: meta)
         }
     }
 
-    private func finishOnMain(url: URL, text: String?, meta: SenseVoiceResult?) {
+    private func finishOnMain(url: URL, text: String?, asrMeta: SenseVoiceResult?) {
         guard processing else { return }   // 防 watchdog 与正常回调重复收尾
         if queue.isEmpty == false { queue.removeFirst() }
         processing = false
@@ -145,7 +145,7 @@ final class AudioInbox: ObservableObject, @unchecked Sendable {
         }
 
         lastSyncedAt = Date()
-        appendFragment(text, meta: meta)
+        appendFragment(text, meta: asrMeta)
 
         // B 方案：端侧结果可疑 → 服务器复核，取更完整的那份
         let ts = meta[url]?.ts ?? Int64(Date().timeIntervalSince1970 * 1000)

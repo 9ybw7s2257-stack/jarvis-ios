@@ -64,7 +64,7 @@ final class PhoneASR {
                     self.busy = false
                     let text = parts.joined(separator: " ").trimmingCharacters(in: .whitespacesAndNewlines)
                     self.log.notice("ASR done \(fileURL.lastPathComponent, privacy: .public) chars=\(text.count)")
-                    completion(text.isEmpty ? .empty : .text(text))
+                    completion(text.isEmpty ? .empty : .text(SenseVoiceResult(text: text, lang: "", emotion: "", events: [], raw: text)))
                     return
                 }
                 let c = chunks[idx]
