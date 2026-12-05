@@ -75,6 +75,8 @@ targets:
         CODE_SIGN_ENTITLEMENTS: ""
         TARGETED_DEVICE_FAMILY: "4"
         SKIP_INSTALL: YES
+        SDKROOT: watchos
+        WATCHOS_DEPLOYMENT_TARGET: "10.0"
     dependencies:
       - sdk: HealthKit.framework
       - sdk: WatchConnectivity.framework
@@ -107,7 +109,6 @@ schemes:
     build:
       targets:
         Jarvis: all
-        JarvisWatch: all
     run:
       config: Release
     archive:
