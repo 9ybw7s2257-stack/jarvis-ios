@@ -1,3 +1,4 @@
+#if os(watchOS)
 import Foundation
 import HealthKit
 
@@ -145,3 +146,5 @@ extension WorkoutKeeper: HKLiveWorkoutBuilderDelegate {
         // 占位：可在此处理暂停/恢复等事件
     }
 }
+
+#endif

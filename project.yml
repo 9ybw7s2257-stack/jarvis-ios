@@ -52,11 +52,6 @@ targets:
       - sdk: WidgetKit.framework
       - target: JarvisWidgets
         embed: true
-      - target: JarvisWatch
-        embed: true
-        copy:
-          destination: productsDirectory
-          subpath: "$(CONTENTS_FOLDER_PATH)/Watch"
 
   JarvisWatch:
     type: application
