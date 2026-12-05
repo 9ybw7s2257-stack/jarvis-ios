@@ -130,9 +130,44 @@ struct APIClient {
     }
 
     func get<T: Decodable>(_ path: String, as type: T.Type) async throws -> T {
-        let (data, _) = try await send(path)
-        do { return try JSONDecoder().decode(T.self, from: data) }
-        catch { throw APIError.decoding(String(describing: error)) }
+        do {
+            let (data, _) = try await send(path)
+            Self.writeCache(path, data)          // 成功就落盘，服务器挂了还能看历史
+            do { return try JSONDecoder().decode(T.self, from: data) }
+            catch { throw APIError.decoding(String(describing: error)) }
+        } catch {
+            if let data = Self.readCache(path),
+               let v = try? JSONDecoder().decode(T.self, from: data) {
+                Self.log.notice("cache hit \(path, privacy: .public)")
+                return v
+            }
+            throw error
+        }
+    }
+
+    // MARK: - 本地缓存（服务器不可用时仍能看历史）
+
+    private static func cacheDir() -> URL? {
+        guard let base = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first else { return nil }
+        let dir = base.appendingPathComponent("api_cache", isDirectory: true)
+        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        return dir
+    }
+
+    private static func cacheFile(_ path: String) -> URL? {
+        guard let dir = cacheDir() else { return nil }
+        let name = path.replacingOccurrences(of: "[^A-Za-z0-9._-]", with: "_", options: .regularExpression)
+        return dir.appendingPathComponent(name + ".json")
+    }
+
+    private static func writeCache(_ path: String, _ data: Data) {
+        guard let f = cacheFile(path) else { return }
+        try? data.write(to: f, options: .atomic)
+    }
+
+    private static func readCache(_ path: String) -> Data? {
+        guard let f = cacheFile(path) else { return nil }
+        return try? Data(contentsOf: f)
     }
 
     func post<T: Decodable>(_ path: String, json: [String: Any], as type: T.Type) async throws -> T {

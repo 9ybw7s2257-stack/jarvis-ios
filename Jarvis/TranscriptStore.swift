@@ -50,7 +50,7 @@ final class TranscriptStore {
         let s = seq ?? Int64(date.timeIntervalSince1970)
         let it = Item(id: String(s) + "-\(items.count)", seq: s, at: date, text: t, uploaded: false, starred: false)
         items.append(it)
-        if items.count > 2000 { items.removeFirst(items.count - 2000) }
+        if items.count > 20000 { items.removeFirst(items.count - 20000) }
         scheduleSave()
         return it
     }

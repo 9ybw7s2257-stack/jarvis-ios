@@ -51,6 +51,18 @@ struct RootView: View {
             SharedRuntime.inbox = inbox
             inbox.configure(api: session.api())
             await inbox.backfill(days: 7)
+            // 预取最近 3 天回顾数据落本地缓存：服务器挂了也能看历史
+            let api0 = session.api()
+            let df = DateFormatter()
+            df.dateFormat = "yyyy-MM-dd"
+            for offset in 0..<3 {
+                if let d = Calendar.current.date(byAdding: .day, value: -offset, to: Date()) {
+                    let day = df.string(from: d)
+                    _ = try? await api0.get("/v1/rec/segments?day=\(day)&limit=2000", as: SegmentsResponse.self)
+                    _ = try? await api0.get("/v1/rec/notes?day=\(day)", as: NotesResponse.self)
+                    _ = try? await api0.get("/v1/rec/review?day=\(day)", as: ReviewResponse.self)
+                }
+            }
             ble.api = session.api()
             notify.watchPush = { title, body in
                 ble.pushNotificationToWatch(title: title, body: body)
