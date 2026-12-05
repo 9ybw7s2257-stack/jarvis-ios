@@ -248,7 +248,8 @@ final class AudioInbox: ObservableObject, @unchecked Sendable {
     // MARK: - 句子组装
 
     /// 收到一段识别结果：并入 buffer，成句就落库
-    private func appendFragment(_ fragment: String) {
+    private func appendFragment(_ fragment: String, meta: SenseVoiceResult? = nil) {
+        if let meta { pendingMeta = meta }
         let f = fragment.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !f.isEmpty else { return }
         if buffer.isEmpty { bufferStarted = Date() }
