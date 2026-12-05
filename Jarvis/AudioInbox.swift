@@ -308,6 +308,7 @@ final class AudioInbox: ObservableObject, @unchecked Sendable {
                 body["lang"] = m.lang
                 body["emotion"] = m.emotion
                 body["events"] = m.events.joined(separator: ",")
+                body["raw"] = m.raw
             }
             do {
                 _ = try await api.post("/v1/rec/segment/text", json: body, as: UploadAck.self)
