@@ -68,6 +68,7 @@ targets:
         PRODUCT_BUNDLE_IDENTIFIER: com.houmingzhan.jarvis.widgets
         PRODUCT_NAME: JarvisWidgets
         INFOPLIST_FILE: JarvisWidgets/Info.plist
+        CODE_SIGN_ENTITLEMENTS: JarvisWidgets/JarvisWidgets.entitlements
         GENERATE_INFOPLIST_FILE: NO
         TARGETED_DEVICE_FAMILY: "1"
     dependencies:

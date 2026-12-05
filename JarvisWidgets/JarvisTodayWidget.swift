@@ -39,14 +39,30 @@ struct JarvisEntry: TimelineEntry {
     let summary: String
     let lastSync: String?
     let recording: Bool
+    let battery: Int
+    let ble: Bool
     let ok: Bool
 }
 
 struct JarvisClient {
     static func load(config: JarvisWidgetConfig) async -> JarvisEntry {
-        let base = config.server.hasSuffix("/") ? String(config.server.dropLast()) : config.server
-        guard let token = Optional(config.token), !token.isEmpty else {
-            return JarvisEntry(date: Date(), todos: [], summary: "", lastSync: nil, recording: false, ok: false)
+        // 优先读 App Group 共享域（正式版用户登录后自动可用），读不到才回退到小组件配置
+        let shared = UserDefaults(suiteName: "group.com.houmingzhan.jarvis")
+        let sharedServer = shared?.string(forKey: "jarvis.server") ?? ""
+        let sharedToken = shared?.string(forKey: "jarvis.token") ?? ""
+        let rawServer = sharedServer.isEmpty ? config.server : sharedServer
+        let rawToken = sharedToken.isEmpty ? config.token : sharedToken
+        let base = rawServer.hasSuffix("/") ? String(rawServer.dropLast()) : rawServer
+        guard let token = Optional(rawToken), !token.isEmpty else {
+            return JarvisEntry(date: Date(), todos: [], summary: "", lastSync: nil, recording: false, battery: -1, ble: false, ok: false)
+        }
+        var battery = -1
+        var ble = false
+        if let d = try? await get(base, token, "/v1/watch/status"),
+           let obj = try? JSONSerialization.jsonObject(with: d) as? [String: Any],
+           let st = obj["status"] as? [String: Any] {
+            battery = (st["battery"] as? Int) ?? -1
+            ble = (st["ble"] as? Bool) ?? false
         }
         var todos: [String] = []
         var summary = ""
@@ -79,7 +95,7 @@ struct JarvisClient {
             }
         }
         let ok = !todos.isEmpty || !summary.isEmpty || lastSync != nil
-        return JarvisEntry(date: Date(), todos: todos, summary: summary, lastSync: lastSync, recording: recording, ok: ok)
+        return JarvisEntry(date: Date(), todos: todos, summary: summary, lastSync: lastSync, recording: recording, battery: battery, ble: ble, ok: ok)
     }
 
     private static func get(_ base: String, _ token: String, _ path: String) async throws -> Data {
@@ -98,7 +114,7 @@ struct JarvisClient {
 struct JarvisProvider: AppIntentTimelineProvider {
     func placeholder(in context: Context) -> JarvisEntry {
         JarvisEntry(date: Date(), todos: ["交车贷", "取快递"], summary: "今天上午主要在处理家里的事。",
-                    lastSync: "09:12", recording: true, ok: true)
+                    lastSync: "09:12", recording: true, battery: 82, ble: true, ok: true)
     }
 
     func snapshot(for configuration: JarvisWidgetConfig, in context: Context) async -> JarvisEntry {
@@ -142,6 +158,13 @@ struct JarvisWidgetView: View {
                 if entry.recording {
                     Circle().fill(.red).frame(width: 6, height: 6)
                     Text("录音中").font(.system(size: 9)).foregroundStyle(.secondary)
+                }
+                if entry.battery >= 0 {
+                    Text("\(entry.battery)%").font(.system(size: 9)).foregroundStyle(.secondary)
+                }
+                if entry.ble {
+                    Image(systemName: "antenna.radiowaves.left.and.right").font(.system(size: 8))
+                        .foregroundStyle(.green)
                 }
             }
             if !entry.ok {
