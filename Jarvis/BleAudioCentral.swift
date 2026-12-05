@@ -326,6 +326,7 @@ final class BleAudioCentral: NSObject, ObservableObject {
             }
             if let d = s.data(using: .utf8),
                let obj = try? JSONSerialization.jsonObject(with: d) as? [String: Any] {
+                bleLog.notice("meta start \(obj["name"] as? String ?? "?", privacy: .public) bytes=\(obj["bytes"] as? Int ?? -1)")
                 fileMeta = obj
                 buffer = Data()
                 collecting = true
@@ -340,6 +341,7 @@ final class BleAudioCentral: NSObject, ObservableObject {
             ack()
             let want = (fileMeta["bytes"] as? Int) ?? -1
             if want >= 0 && buffer.count >= want {
+                bleLog.notice("file complete \(name, privacy: .public) got=\(buffer.count) want=\(want)")
                 collecting = false
                 received += 1
                 let name = (fileMeta["name"] as? String) ?? "seg.wav"

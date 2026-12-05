@@ -76,6 +76,7 @@ final class AudioInbox: ObservableObject, @unchecked Sendable {
     // MARK: - 音频入口
 
     func ingest(name: String, data: Data, wake: Bool, ts: Int64) {
+        NSLog("[jarvis] ingest recv %@ bytes=%d", name, data.count)
         let dir = FileManager.default.temporaryDirectory.appendingPathComponent("jarvis-ble", isDirectory: true)
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         let url = dir.appendingPathComponent(name)
