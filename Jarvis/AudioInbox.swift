@@ -132,6 +132,15 @@ final class AudioInbox: ObservableObject, @unchecked Sendable {
             drain()
         }
         guard let text, !text.isEmpty else { return }
+
+        // 语音提问：手表唤醒后录的这段不当录音归档，走问答并把答复回给手表
+        let tsAsk = meta[url]?.ts ?? 0
+        if BleAudioCentral.shared.pendingVoiceTs == tsAsk {
+            BleAudioCentral.shared.pendingVoiceTs = 0
+            askWatch(question: text)
+            return
+        }
+
         lastSyncedAt = Date()
         appendFragment(text)
 
@@ -148,6 +157,20 @@ final class AudioInbox: ObservableObject, @unchecked Sendable {
                         }
                     }
                 }
+            }
+        }
+    }
+
+    /// 手表语音问答：把问题发给服务器，答复通过 BLE 回给手表播报
+    private func askWatch(question: String) {
+        guard let api else { return }
+        Task {
+            do {
+                let r = try await api.post("/v1/chat", json: ["text": question, "kind": "ask"], as: ChatReply.self)
+                let answer = (r.reply ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+                BleAudioCentral.shared.sendSay(answer.isEmpty ? "我没听清" : String(answer.prefix(80)))
+            } catch {
+                BleAudioCentral.shared.sendSay("网络不太好")
             }
         }
     }
@@ -580,6 +603,10 @@ final class AudioInbox: ObservableObject, @unchecked Sendable {
 struct UploadAck: Decodable {
     let ok: Bool?
     let seq: Int64?
+}
+
+struct ChatReply: Decodable {
+    let reply: String?
 }
 
 struct AudioURLResp: Decodable {

@@ -302,6 +302,15 @@ final class BleAudioCentral: NSObject, ObservableObject {
         lastStatusAt = Date()
     }
 
+    /// 把手表问句的答复通过控制通道回给手表播报
+    func sendSay(_ text: String) {
+        guard let p = peripheral, let c = ctrl else { return }
+        let safe = text.replacingOccurrences(of: "\"", with: "'")
+        let json = "{\"t\":\"say\",\"text\":\"\(safe)\"}"
+        p.writeValue(json.data(using: .utf8)!, for: c, type: .withResponse)
+        bleLog.notice("say -> watch: \(safe, privacy: .public)")
+    }
+
     private func ack() {
         guard let p = peripheral, let c = ctrl else { return }
         p.writeValue(Data([0x01]), for: c, type: .withoutResponse)
@@ -321,6 +330,16 @@ final class BleAudioCentral: NSObject, ObservableObject {
             }
             if s.contains("\"status\"") {
                 applyStatus(s)
+                ack()
+                return
+            }
+            if s.contains("\"voiceq\"") {
+                if let d = s.data(using: .utf8),
+                   let o = try? JSONSerialization.jsonObject(with: d) as? [String: Any],
+                   let ts = (o["ts"] as? NSNumber)?.int64Value {
+                    pendingVoiceTs = ts
+                    bleLog.notice("voiceq ts=\(ts)")
+                }
                 ack()
                 return
             }
@@ -347,7 +366,7 @@ final class BleAudioCentral: NSObject, ObservableObject {
                 let gotBytes = buffer.count
                 bleLog.notice("file complete \(name, privacy: .public) bytes=\(gotBytes)")
                 let wake = (fileMeta["wake"] as? Bool) ?? false
-                let ts = (fileMeta["ts"] as? Int64) ?? 0
+                let ts = (fileMeta["ts"] as? NSNumber)?.int64Value ?? 0
                 onFile?(name, buffer, wake, ts)
                 buffer = Data()
             }
