@@ -117,6 +117,7 @@ final class AudioInbox: ObservableObject, @unchecked Sendable {
 
         // B 方案：端侧结果可疑 → 服务器复核，取更完整的那份
         let ts = meta[url]?.ts ?? Int64(Date().timeIntervalSince1970 * 1000)
+        uploadAudioToServer(url: url, ts: ts)
         if looksSuspicious(text, fileURL: url) {
             Task {
                 if let better = await serverRecheck(url: url, ts: ts), better.count > text.count {
@@ -128,6 +129,29 @@ final class AudioInbox: ObservableObject, @unchecked Sendable {
                     }
                 }
             }
+        }
+    }
+
+    /// 取服务器上的音频播放地址（专业版开启"音频存服务器"后才有）
+    func serverAudioURL(seq: Int64, date: Date) async -> URL? {
+        guard let api else { return nil }
+        let f = DateFormatter()
+        f.dateFormat = "yyyy-MM-dd"
+        let day = f.string(from: date)
+        guard let resp = try? await api.get("/v1/rec/audio/url?seq=\(seq)&day=\(day)", as: AudioURLResp.self),
+              let path = resp.url, resp.ok == true else { return nil }
+        return URL(string: api.server + path)
+    }
+
+    /// 把原始音频存到服务器（仅专业版；设置里开启后调用）
+    func uploadAudioToServer(url: URL, ts: Int64) {
+        guard let api, UserDefaults.standard.bool(forKey: "upload_audio_server") else { return }
+        let iso = ISO8601DateFormatter()
+        iso.formatOptions = [.withInternetDateTime]
+        let at = Date(timeIntervalSince1970: Double(ts) / 1000)
+        Task {
+            _ = try? await api.postMultipart("/v1/rec/audio/save", fileURL: url,
+                                             fields: ["seq": "\(ts)", "started_at": iso.string(from: at)])
         }
     }
 
@@ -536,4 +560,9 @@ final class AudioInbox: ObservableObject, @unchecked Sendable {
 struct UploadAck: Decodable {
     let ok: Bool?
     let seq: Int64?
+}
+
+struct AudioURLResp: Decodable {
+    let ok: Bool?
+    let url: String?
 }

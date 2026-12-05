@@ -324,7 +324,9 @@ struct HourSegmentsView: View {
             ForEach(items) { seg in
                 SegRow(time: ReviewHelper.hhmm(seg.startedAt),
                        text: ReviewHelper.segText(seg.text),
-                       audioURL: inbox.audioURL(near: ReviewHelper.date(fromISO: seg.startedAt) ?? Date()))
+                       localAudio: inbox.audioURL(near: ReviewHelper.date(fromISO: seg.startedAt) ?? Date()),
+                       seq: seg.seq,
+                       date: ReviewHelper.date(fromISO: seg.startedAt))
             }
         }
         .navigationTitle(ReviewHelper.hourOnly(hour))
@@ -332,9 +334,14 @@ struct HourSegmentsView: View {
 }
 
 struct SegRow: View {
+    @EnvironmentObject var inbox: AudioInbox
     let time: String
     let text: String
-    var audioURL: URL? = nil
+    var localAudio: URL? = nil
+    var seq: Int64? = nil
+    var date: Date? = nil
+
+    @State private var remote: URL?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
@@ -345,8 +352,14 @@ struct SegRow: View {
                     .frame(width: 42, alignment: .leading)
                 Text(text).font(.callout)
             }
-            if let url = audioURL {
+            if let url = localAudio ?? remote {
                 AudioClipBar(url: url)
+            }
+        }
+        .task {
+            // 本地没有就试着从服务器拿（专业版开了"音频存服务器"才有）
+            if localAudio == nil, let seq, let date {
+                remote = await inbox.serverAudioURL(seq: seq, date: date)
             }
         }
     }
