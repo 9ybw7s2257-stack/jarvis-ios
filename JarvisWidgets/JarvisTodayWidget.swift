@@ -27,7 +27,7 @@ struct JarvisWidgetConfig: WidgetConfigurationIntent {
     var showSync: Bool
 
     static var parameterSummary: some ParameterSummary {
-        Summary("JARVIS \(.showTodos) \(.showSummary) \(.showStatus)")
+        Summary("JARVIS 小组件")
     }
 }
 
