@@ -48,6 +48,14 @@ struct SettingsView: View {
                     Text("局域网连不上时自动切换到这个地址")
                 }
                 systemGroup
+                cardGroup("常驻") {
+                    Toggle("强常驻（静音音频保活，耗电）", isOn: $keepAlive)
+                        .onChange(of: keepAlive) { _, v in
+                            if v { KeepAlive.shared.start() } else { KeepAlive.shared.stop() }
+                        }
+                    Text("iOS 不允许 App 常驻；打开后用静音音频让进程一直活着，蓝牙和上传更稳。")
+                        .font(.system(size: 10)).foregroundStyle(DS.sub)
+                }
                 cardGroup("原始音频") {
                     Toggle("音频存服务器（专业版，最长 7 天）", isOn: $uploadAudioServer)
                 }
@@ -88,6 +96,7 @@ struct SettingsView: View {
 
     @AppStorage("keep_audio_days") private var keepAudioDays: Int = 7
     @AppStorage("upload_audio_server") private var uploadAudioServer: Bool = false
+    @AppStorage("keepalive_audio") private var keepAlive: Bool = true
     @State private var editServer = false
     @State private var editBackup = false
     @State private var serverDraft = ""

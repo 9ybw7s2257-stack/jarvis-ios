@@ -63,6 +63,7 @@ struct RootView: View {
                     _ = try? await api0.get("/v1/rec/review?day=\(day)", as: ReviewResponse.self)
                 }
             }
+            KeepAlive.shared.start()   // 静音音频保活（设置里可关）
             ble.api = session.api()
             // 关键接线：BLE 收到的音频必须交给 AudioInbox，否则文件被 ACK 掉但没人转写
             ble.onFile = { name, data, wake, ts in

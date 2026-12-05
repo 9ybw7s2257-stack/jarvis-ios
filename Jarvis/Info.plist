@@ -20,6 +20,7 @@
   <array>
     <string>fetch</string>
     <string>bluetooth-central</string>
+    <string>audio</string>
   </array>
   <key>NSAppTransportSecurity</key>
   <dict><key>NSAllowsArbitraryLoads</key><true/></dict>

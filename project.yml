@@ -9,7 +9,7 @@ settings:
   base:
     SWIFT_VERSION: "5.9"
     SWIFT_STRICT_CONCURRENCY: minimal
-    IPHONEOS_DEPLOYMENT_TARGET: "16.0"
+    IPHONEOS_DEPLOYMENT_TARGET: "17.0"
     ENABLE_USER_SCRIPT_SANDBOXING: NO
     CODE_SIGNING_ALLOWED: NO
 
@@ -56,7 +56,7 @@ targets:
   JarvisWidgets:
     type: app-extension
     platform: iOS
-    deploymentTarget: "16.1"
+    deploymentTarget: "17.0"
     sources:
       - path: JarvisWidgets
         excludes:
@@ -64,7 +64,7 @@ targets:
       - path: Jarvis/JarvisActivityAttributes.swift
     settings:
       base:
-        IPHONEOS_DEPLOYMENT_TARGET: "16.1"
+        IPHONEOS_DEPLOYMENT_TARGET: "17.0"
         PRODUCT_BUNDLE_IDENTIFIER: com.houmingzhan.jarvis.widgets
         PRODUCT_NAME: JarvisWidgets
         INFOPLIST_FILE: JarvisWidgets/Info.plist
