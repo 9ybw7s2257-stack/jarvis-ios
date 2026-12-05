@@ -1,22 +1,24 @@
 import AVFoundation
 import SwiftUI
 
-/// 原始录音播放条：贴在某句话下面，证明"这句话确实被录到过"
+/// 原始录音播放条：支持本地文件 + 服务器地址（AVAudioPlayer 不能播 http，必须用 AVPlayer）
 struct AudioClipBar: View {
     let url: URL
-    @State private var player: AVAudioPlayer?
+
+    @State private var player: AVPlayer?
     @State private var playing = false
     @State private var progress: Double = 0
-    @State private var timer: Timer?
+    @State private var duration: Double = 0
+    @State private var current: Double = 0
+    @State private var timeObserver: Any?
+    @State private var loadError = false
 
     var body: some View {
         HStack(spacing: 10) {
-            Button {
-                toggle()
-            } label: {
+            Button { toggle() } label: {
                 Image(systemName: playing ? "pause.circle.fill" : "play.circle.fill")
                     .font(.system(size: 22))
-                    .foregroundStyle(DS.blue)
+                    .foregroundStyle(loadError ? Color.secondary : DS.blue)
             }
             .buttonStyle(.plain)
 
@@ -32,39 +34,57 @@ struct AudioClipBar: View {
             Text(durationText)
                 .font(.system(size: 10))
                 .foregroundStyle(DS.sub)
-                .frame(width: 40, alignment: .trailing)
+                .frame(width: 52, alignment: .trailing)
         }
+        .onAppear { prepare() }
         .onDisappear { stop() }
     }
 
     private var durationText: String {
-        let total = player?.duration ?? 0
-        let cur = (player?.currentTime ?? 0)
-        return String(format: "%.0f/%.0fs", cur, total)
+        if loadError { return "无法播放" }
+        if duration <= 0 { return "加载中…" }
+        return String(format: "%.0f/%.0fs", current, duration)
+    }
+
+    private func prepare() {
+        guard player == nil else { return }
+        let item = AVPlayerItem(url: url)
+        let p = AVPlayer(playerItem: item)
+        player = p
+        // 时长（本地/远程都走 asset.load）
+        Task {
+            let asset = AVURLAsset(url: url)
+            if let d = try? await asset.load(.duration) {
+                let secs = CMTimeGetSeconds(d)
+                if secs.isFinite, secs > 0 { await MainActor.run { duration = secs } }
+            } else {
+                await MainActor.run { loadError = true }
+            }
+        }
+        timeObserver = p.addPeriodicTimeObserver(forInterval: CMTime(seconds: 0.2, preferredTimescale: 600),
+                                                 queue: .main) { t in
+            current = CMTimeGetSeconds(t)
+            if duration > 0 { progress = min(1, current / duration) }
+            if let item = p.currentItem, item.status == .failed { loadError = true; playing = false }
+        }
     }
 
     private func toggle() {
+        guard let p = player else { return }
         if playing {
-            stop()
-            return
-        }
-        player = try? AVAudioPlayer(contentsOf: url)
-        player?.prepareToPlay()
-        player?.play()
-        playing = true
-        timer?.invalidate()
-        timer = Timer.scheduledTimer(withTimeInterval: 0.2, repeats: true) { _ in
-            guard let p = player, p.duration > 0 else { return }
-            progress = p.currentTime / p.duration
-            if !p.isPlaying { stop() }
+            p.pause()
+            playing = false
+        } else {
+            if duration > 0, current >= duration - 0.2 { p.seek(to: .zero); current = 0; progress = 0 }
+            p.play()
+            playing = true
         }
     }
 
     private func stop() {
-        player?.stop()
+        player?.pause()
         playing = false
-        progress = 0
-        timer?.invalidate()
-        timer = nil
+        if let o = timeObserver, let p = player { p.removeTimeObserver(o) }
+        timeObserver = nil
     }
 }
