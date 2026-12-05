@@ -1,0 +1,52 @@
+# watchOS 独立构建：产出未签名 JarvisWatch.app（zip），与 iPhone 产物分开下载。
+#
+# 注意：这是独立 target，不嵌入 iOS 包；用 watchOS SDK 单独编译，避免 watch 代码按 iOS 编译。
+name: watch-unsigned
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - '**'
+
+jobs:
+  build:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: 安装 XcodeGen
+        run: brew install xcodegen
+
+      - name: 生成 Xcode 工程
+        run: xcodegen generate
+
+      - name: 构建（不签名）
+        run: |
+          xcodebuild -project Jarvis.xcodeproj \
+            -scheme JarvisWatch \
+            -configuration Release \
+            -sdk watchos \
+            -destination 'generic/platform=watchOS' \
+            -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO \
+            build
+
+      - name: 写入构建号
+        run: |
+          COMMIT="${GITHUB_SHA::7}"
+          APP="build/Build/Products/Release-watchos/JarvisWatch.app"
+          /usr/libexec/PlistBuddy -c "Set :BuildCommit $COMMIT" "$APP/Info.plist" || \
+            /usr/libexec/PlistBuddy -c "Add :BuildCommit string $COMMIT" "$APP/Info.plist"
+          echo "BuildCommit=$COMMIT"
+
+      - name: 打包 zip
+        run: |
+          ditto -c -k --sequesterRsrc --keepParent \
+            build/Build/Products/Release-watchos/JarvisWatch.app \
+            Jarvis-Watch-unsigned.zip
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Jarvis-Watch-unsigned
+          path: Jarvis-Watch-unsigned.zip

@@ -72,6 +72,7 @@ targets:
         SKIP_INSTALL: YES
         SDKROOT: watchos
         WATCHOS_DEPLOYMENT_TARGET: "10.0"
+        SUPPORTED_PLATFORMS: "watchos watchsimulator"
     dependencies:
       - sdk: HealthKit.framework
       - sdk: WatchConnectivity.framework
@@ -108,3 +109,8 @@ schemes:
       config: Release
     archive:
       config: Release
+
+  JarvisWatch:
+    build:
+      targets:
+        JarvisWatch: all

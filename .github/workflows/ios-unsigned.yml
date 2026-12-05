@@ -4,7 +4,7 @@
 #   - 构建需要 macOS（GitHub 的 macos runner 免费额度够用）
 #   - 签名需要你的 Apple ID + 2FA，在 Windows 上 Sideloadly 一次点完最省事
 #   - 完全不碰付费开发者账号
-name: ios-unsigned
+name: ios-unsigned (iPhone)
 
 on:
   workflow_dispatch:
@@ -61,5 +61,5 @@ jobs:
 
       - uses: actions/upload-artifact@v4
         with:
-          name: Jarvis-unsigned-ipa
+          name: Jarvis-iPhone-unsigned-ipa
           path: Jarvis-unsigned.ipa
