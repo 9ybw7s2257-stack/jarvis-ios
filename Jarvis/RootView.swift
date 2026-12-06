@@ -1,7 +1,7 @@
 import SwiftUI
 import Combine
 
-/// 应用外壳：抄饭耳「无底部 Tab 栏、卡片流为主」的形态
+/// 应用外壳：无底部 Tab 栏、卡片流为主
 /// 顶部无导航栏，底部一条悬浮胶囊（今天 / 回顾 / 手表 / 我的）
 struct RootView: View {
     @Environment(\.scenePhase) private var scenePhase
@@ -14,7 +14,7 @@ struct RootView: View {
 
     private let tabs: [(title: String, icon: String)] = [
         ("今天", "sun.max.fill"),
-        ("等你看", "checklist"),
+        ("要办", "checklist"),
         ("回顾", "text.book.closed.fill"),
         ("手表", "applewatch"),
         ("我的", "person.crop.circle.fill")

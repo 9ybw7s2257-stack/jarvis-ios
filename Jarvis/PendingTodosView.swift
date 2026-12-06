@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// 等你看：待办卡片流（抄饭耳「等你看 1/6」）
+/// 要办：待办卡片流（卡片队列 1/6）
 /// 右滑 = 完成；左滑 = 稍后（推到明天）
 struct PendingTodosView: View {
     @EnvironmentObject var session: Session
@@ -49,7 +49,7 @@ struct PendingTodosView: View {
 
     private var hero: some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text("等你看")
+            Text("要办")
                 .font(.system(size: 12, weight: .medium))
                 .foregroundStyle(.white.opacity(0.75))
             HStack(alignment: .firstTextBaseline, spacing: 8) {

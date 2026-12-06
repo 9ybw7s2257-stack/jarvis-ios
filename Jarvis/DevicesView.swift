@@ -1,7 +1,7 @@
 import Combine
 import SwiftUI
 
-/// 手表页（照抄饭耳的设备页语言）：渐变 hero + 表盘卡 + 白卡状态 + 今日转写
+/// 手表页（手表页的卡片语言）：渐变 hero + 表盘卡 + 白卡状态 + 今日转写
 struct DevicesView: View {
     @ObservedObject var ble: BleAudioCentral
     @ObservedObject var inbox: AudioInbox

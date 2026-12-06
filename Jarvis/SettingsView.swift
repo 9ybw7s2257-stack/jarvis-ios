@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// 「我的」页：抄饭耳的白卡分组 + 品牌蓝点缀
+/// 「我的」页：白卡分组 + 品牌蓝点缀
 struct SettingsView: View {
     @EnvironmentObject var session: Session
     @EnvironmentObject var inbox: AudioInbox

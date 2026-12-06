@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// 时段卡（照抄饭耳卡片语言）
+/// 时段卡（元信息行 + 正文 + 底部统计）
 /// 结构：元信息行（时段 + chevron）→ 正文（前 2 句）→ 底部（句数/字数 + 看原文）
 struct TimeSlotCard: View {
     static func pad2(_ n: Int) -> String {
