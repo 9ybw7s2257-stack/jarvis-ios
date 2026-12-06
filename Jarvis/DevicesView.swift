@@ -30,6 +30,7 @@ struct DevicesView: View {
                     battery: ble.watchBattery,
                     connected: connected,
                     recording: ble.watchRecording,
+                    paused: ble.watchPaused,
                     queue: ble.watchQueue,
                     lastSeen: ble.isFresh ? "刚刚同步" : "状态超时",
                     onReconnect: { ble.forceReconnect() },
@@ -52,6 +53,11 @@ struct DevicesView: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .background(Color.white)
                     .clipShape(RoundedRectangle(cornerRadius: DS.cardRadius, style: .continuous))
+                }
+                if inbox.pending > 0 {
+                    DSSecondaryButton(title: "清除失败项（本地文字保留）", icon: "xmark.circle") {
+                        inbox.clearPending()
+                    }
                 }
                 DSSecondaryButton(title: "重置链路（连不上点这个）", icon: "arrow.triangle.2.circlepath") {
                     ble.resetLink()
@@ -126,7 +132,7 @@ struct DevicesView: View {
         VStack(spacing: 12) {
             statRow("电量", ble.watchBattery >= 0 ? "\(ble.watchBattery)%" : "—")
             Divider()
-            statRow("录音", ble.watchRecording ? "正在录" : "已停止")
+            statRow("录音", ble.watchRecording ? "正在录" : (ble.watchPaused ? "已暂停" : "已停止"))
             Divider()
             statRow("手表队列", "\(ble.watchQueue) 段")
             Divider()

@@ -7,6 +7,7 @@ struct WatchFaceCard: View {
     let battery: Int
     let connected: Bool
     let recording: Bool
+    let paused: Bool
     let queue: Int
     let lastSeen: String
     let onReconnect: () -> Void
@@ -53,9 +54,9 @@ struct WatchFaceCard: View {
                     .font(.footnote).bold()
                     .lineLimit(1)
                 HStack(spacing: 4) {
-                    Circle().fill(recording ? Color.red : Color.gray)
+                    Circle().fill(recording ? Color.red : (paused ? Color.orange : Color.gray))
                         .frame(width: 6, height: 6)
-                    Text(recording ? "录音中" : "已停止")
+                    Text(recording ? "录音中" : (paused ? "已暂停" : "已停止"))
                         .font(.caption2)
                         .foregroundStyle(.secondary)
                 }

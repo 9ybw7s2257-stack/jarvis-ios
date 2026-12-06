@@ -119,20 +119,20 @@ struct TodayView: View {
     }
 
     private var recordingText: String {
-        ble.watchRecording ? "录音中" : "未在录音"
+        ble.watchRecording ? "录音中" : (ble.watchPaused ? "已暂停" : "未在录音")
     }
 
     private var recordingPill: some View {
         HStack(spacing: 6) {
             Circle()
-                .fill(ble.watchRecording ? Color.red : Color.gray)
+                .fill(ble.watchRecording ? Color.red : (ble.watchPaused ? Color.orange : Color.gray))
                 .frame(width: 8, height: 8)
             Text(recordingText)
                 .font(.caption).bold()
         }
         .padding(.horizontal, 10)
         .padding(.vertical, 6)
-        .background(ble.watchRecording ? Color.red.opacity(0.12) : Color.gray.opacity(0.12))
+        .background(ble.watchRecording ? Color.red.opacity(0.12) : (ble.watchPaused ? Color.orange.opacity(0.12) : Color.gray.opacity(0.12)))
         .clipShape(Capsule())
     }
 

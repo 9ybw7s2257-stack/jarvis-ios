@@ -586,6 +586,17 @@ final class AudioInbox: ObservableObject, @unchecked Sendable {
         next()
     }
 
+    /// 把当前所有未同步文字标记为已处理：本地文字保留，只是不再重试上传。
+    /// 用于服务器同步长期失败、但用户不需要服务端副本的情况。
+    func clearPending() {
+        for item in store.pending {
+            store.markUploaded(item.id)
+        }
+        refreshCounts()
+        uploadNote = ""
+        lastUploadError = ""
+    }
+
     func refreshCounts() {
         let items = store.items
         todayCount = items.filter { Calendar.current.isDateInToday($0.at) }.count

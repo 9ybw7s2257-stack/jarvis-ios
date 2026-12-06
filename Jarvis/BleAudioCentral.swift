@@ -26,6 +26,8 @@ final class BleAudioCentral: NSObject, ObservableObject {
     @Published var watchName: String = ""
     @Published var watchBattery: Int = -1
     @Published var watchRecording: Bool = false
+    /// 手表服务在跑、但用户暂停了麦克风（录音 false + paused true）
+    @Published var watchPaused: Bool = false
     @Published var watchQueue: Int = 0
     /// 手表标记的"问句"时间戳；对应文件转写后走问答而不是归档
     var pendingVoiceTs: Int64 = 0
@@ -344,6 +346,7 @@ final class BleAudioCentral: NSObject, ObservableObject {
         watchName = (o["name"] as? String) ?? "JARVIS-表"
         watchBattery = (o["battery"] as? Int) ?? -1
         watchRecording = (o["recording"] as? Bool) ?? false
+        watchPaused = (o["paused"] as? Bool) ?? false
         watchQueue = (o["queue"] as? Int) ?? 0
         lastStatusAt = Date()
     }
@@ -507,6 +510,7 @@ extension BleAudioCentral: CBCentralManagerDelegate {
         }
         watchBattery = -1
         watchRecording = false
+        watchPaused = false
         watchQueue = 0
         lastStatusAt = nil
         if self.peripheral?.identifier == peripheral.identifier {
