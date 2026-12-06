@@ -423,7 +423,7 @@ extension BleAudioCentral: CBCentralManagerDelegate {
         central.stopScan()
         phase = .connecting
         blePhase = phase.rawValue
-        phaseDeadline = Date().addingTimeInterval(10)
+        phaseDeadline = Date().addingTimeInterval(20)
         state = "连接手表…"
         logEvent("didDiscover -> connect")
         central.connect(peripheral, options: nil)
@@ -440,7 +440,7 @@ extension BleAudioCentral: CBCentralManagerDelegate {
 
         phase = .discovering
         blePhase = phase.rawValue
-        phaseDeadline = Date().addingTimeInterval(10)
+        phaseDeadline = Date().addingTimeInterval(20)
         state = "已连接，找服务…"
         peripheral.discoverServices([Self.serviceUUID])
     }
@@ -485,7 +485,7 @@ extension BleAudioCentral: CBPeripheralDelegate {
         }
         phase = .subscribing
         blePhase = phase.rawValue
-        phaseDeadline = Date().addingTimeInterval(10)
+        phaseDeadline = Date().addingTimeInterval(20)
         peripheral.discoverCharacteristics([Self.txUUID, Self.ctrlUUID], for: svc)
     }
 
@@ -502,7 +502,7 @@ extension BleAudioCentral: CBPeripheralDelegate {
 
         phase = .subscribing
         blePhase = phase.rawValue
-        phaseDeadline = Date().addingTimeInterval(8)
+        phaseDeadline = Date().addingTimeInterval(20)
         logEvent("setNotifyValue")
         peripheral.setNotifyValue(true, for: t)
     }
