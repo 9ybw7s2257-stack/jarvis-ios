@@ -127,6 +127,8 @@ final class BleAudioCentral: NSObject, ObservableObject {
     private func beginScan(broad: Bool) {
         guard central.state == .poweredOn else { return }
         central.stopScan()
+        // 系统自动连上的手表优先接管（锁屏/后台时 iOS 自己连，App 不会收到 didConnect）
+        if adoptConnectedPeripheral() { return }
         // 第二次重试时先按上次的 peripheral id 定向连一次：
         // iOS 对已知设备的直连不依赖当前广播包，能绕开"广播能扫到但 connect 超时"。
         if !broad, retryStep == 2, connectKnownPeripheral() { return }
@@ -163,6 +165,27 @@ final class BleAudioCentral: NSObject, ObservableObject {
         lastConnectAttemptAt = Date()
         logEvent("direct connect id=\(id.uuidString.prefix(8))")
         central.connect(p, options: nil)
+        return true
+    }
+
+    /// 接管 iPhone 系统已经连上的手表。锁屏/后台时 iOS 会自己把设备连上，
+    /// 但不会给 App 发 didConnect；只靠扫描是永远等不到的，必须主动 retrieve。
+    private func adoptConnectedPeripheral() -> Bool {
+        let connected = central.retrieveConnectedPeripherals(withServices: [Self.serviceUUID])
+        guard let p = connected.first, p.state == .connected else { return false }
+        p.delegate = self
+        peripheral = p
+        tx = nil
+        ctrl = nil
+        collecting = false
+        buffer = Data()
+        phase = .discovering
+        blePhase = phase.rawValue
+        phaseDeadline = Date().addingTimeInterval(20)
+        state = "已连接，找服务…"
+        lastDataAt = Date()
+        logEvent("adopt connected \(p.name ?? "nil") id=\(p.identifier.uuidString.prefix(8))")
+        p.discoverServices([Self.serviceUUID])
         return true
     }
 
@@ -446,8 +469,28 @@ extension BleAudioCentral: CBCentralManagerDelegate {
         // 恢复出来的外设只是"系统记得连过"，GATT 会话已失效 → 直接断掉重新连
         p.delegate = self
         self.peripheral = p
-        logEvent("willRestoreState -> cancel")
-        central.cancelPeripheralConnection(p)
+        tx = nil
+        ctrl = nil
+        collecting = false
+        buffer = Data()
+        // 2026-12-06：系统自动重连（锁屏/后台）恢复出来的外设是“已经连着”的，
+        // 以前直接 cancel 会把好链路掐掉，然后 App 收不到 didConnect → 永远不订阅。
+        // 现在接管它：直接发现服务并订阅。
+        if p.state == .connected {
+            phase = .discovering
+            blePhase = phase.rawValue
+            phaseDeadline = Date().addingTimeInterval(20)
+            state = "已连接，找服务…"
+            logEvent("willRestoreState connected -> discover")
+            p.discoverServices([Self.serviceUUID])
+        } else {
+            phase = .connecting
+            blePhase = phase.rawValue
+            phaseDeadline = Date().addingTimeInterval(20)
+            state = "连接手表…"
+            logEvent("willRestoreState \(p.state.rawValue) -> connect")
+            central.connect(p, options: nil)
+        }
     }
 
     func centralManagerDidUpdateState(_ central: CBCentralManager) {
