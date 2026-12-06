@@ -166,6 +166,24 @@ final class AudioInbox: ObservableObject, @unchecked Sendable {
 
     /// 手表语音问答：把问题发给服务器，答复通过 BLE 回给手表播报
     private func askWatch(question: String) {
+        let q = question.trimmingCharacters(in: .whitespacesAndNewlines)
+        // 手机端本地回答：出门没有服务器时也能回应最常用的唤醒/时间/待办。
+        // 这些答案不依赖 /v1/chat，蓝牙一通就能回给手表。
+        if q.isEmpty || q.contains("你好") || q.contains("小贾") || q.contains("贾维斯") {
+            BleAudioCentral.shared.sendSay("我在")
+            return
+        }
+        if q.contains("待办") || q.contains("要办") {
+            let n = store.items.filter { Calendar.current.isDateInToday($0.at) }.count
+            BleAudioCentral.shared.sendSay(n > 0 ? "今天记了 \(n) 句，待办等联网后整理" : "今天还没有记录")
+            return
+        }
+        if q.contains("几点") || q.contains("时间") {
+            let f = DateFormatter()
+            f.dateFormat = "HH:mm"
+            BleAudioCentral.shared.sendSay("现在 " + f.string(from: Date()))
+            return
+        }
         guard let api else { return }
         Task {
             do {
