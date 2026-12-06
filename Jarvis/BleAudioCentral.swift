@@ -425,7 +425,7 @@ extension BleAudioCentral: CBCentralManagerDelegate {
         blePhase = phase.rawValue
         phaseDeadline = Date().addingTimeInterval(20)
         state = "连接手表…"
-        logEvent("didDiscover -> connect")
+        logEvent("didDiscover name=\(p.name ?? "nil") id=\(p.identifier.uuidString.prefix(8)) -> connect")
         central.connect(peripheral, options: nil)
     }
 
