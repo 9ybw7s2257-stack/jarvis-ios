@@ -226,13 +226,24 @@ final class BleAudioCentral: NSObject, ObservableObject {
         logEvent("user disconnect")
     }
 
-    /// 用户点「重置链路」：取消当前连接 → 重新扫描（不重建 central）
+    /// 用户点「重置链路」：先让手表重建 GATT/广播，再取消并重扫。
+    /// 只做 iPhone 侧 cancel 不够——手表端会保留旧连接、停止广播，手机就扫不到了。
     func resetLink() {
         logEvent("user reset link")
-        if let p = peripheral { central.cancelPeripheralConnection(p) }
-        resetLinkState()
-        retryStep = 0
-        beginScan(broad: true)
+        let sent = resetWatchLink()
+        let doReset = { [weak self] in
+            guard let self else { return }
+            if let p = self.peripheral { self.central.cancelPeripheralConnection(p) }
+            self.resetLinkState()
+            self.retryStep = 0
+            self.beginScan(broad: true)
+        }
+        if sent {
+            // 给手表 0.5 秒处理 reset_ble（stop/start），再断开重扫
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.5, execute: doReset)
+        } else {
+            doReset()
+        }
     }
 
     func forceReconnect() {
@@ -280,14 +291,16 @@ final class BleAudioCentral: NSObject, ObservableObject {
 
     /// 让手表端彻底 stop + 重建 GATT/广播（手机端「手表不广播」时用）。
     /// 注意：链路已经半死时这条写不进去，只能作为"还连着但行为异常"的修复入口。
-    func resetWatchLink() {
+    @discardableResult
+    func resetWatchLink() -> Bool {
         guard let p = peripheral, let c = ctrl else {
             logEvent("reset_ble skipped: no link")
-            return
+            return false
         }
         let json = "{\"t\":\"reset_ble\"}"
         p.writeValue(json.data(using: .utf8)!, for: c, type: .withResponse)
         logEvent("sent reset_ble")
+        return true
     }
 
     /// 远程改手表设置：立即切片上传
