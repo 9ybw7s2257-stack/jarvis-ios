@@ -50,6 +50,8 @@ final class BleAudioCentral: NSObject, ObservableObject {
     private var retryStep = 0
     private var lastDataAt = Date(timeIntervalSince1970: 0)
     private var lastConnectAttemptAt = Date(timeIntervalSince1970: 0)
+    /// 上一次主动要状态的时刻：避免 ready 后每秒 requestStatus 刷屏。
+    private var lastStatusRequestAt = Date(timeIntervalSince1970: 0)
     private var broadScan = false
     private var intentionalCancel: String? = nil
 
@@ -97,8 +99,13 @@ final class BleAudioCentral: NSObject, ObservableObject {
         case .idle:
             beginScan(broad: false)
         case .ready:
-            // 链路活着但长时间没数据 → 补问一次状态，不主动断开
-            if now.timeIntervalSince(lastDataAt) > 25 {
+            // 手表每 10 秒推一次状态，正常链路不会静默。
+            // 25 秒没数据先补问；45 秒还没数据就当半死链路，整条重连。
+            let silent = now.timeIntervalSince(lastDataAt)
+            if silent > 45 {
+                failCurrent("link silent \(Int(silent))s")
+            } else if silent > 25, now.timeIntervalSince(lastStatusRequestAt) > 10 {
+                lastStatusRequestAt = now
                 requestStatus()
             }
         default:
@@ -118,6 +125,9 @@ final class BleAudioCentral: NSObject, ObservableObject {
     private func beginScan(broad: Bool) {
         guard central.state == .poweredOn else { return }
         central.stopScan()
+        // 第二次重试时先按上次的 peripheral id 定向连一次：
+        // iOS 对已知设备的直连不依赖当前广播包，能绕开"广播能扫到但 connect 超时"。
+        if !broad, retryStep == 2, connectKnownPeripheral() { return }
         broadScan = broad
         phase = .scanning
         blePhase = phase.rawValue
@@ -131,6 +141,27 @@ final class BleAudioCentral: NSObject, ObservableObject {
             central.scanForPeripherals(withServices: [Self.serviceUUID],
                                        options: [CBCentralManagerScanOptionAllowDuplicatesKey: true])
         }
+    }
+
+    /// 按上次记录的外设 id 直接连，不依赖当前扫描结果。
+    /// 成功进入 connecting 状态返回 true；没记录/不在范围内返回 false 继续扫描。
+    private func connectKnownPeripheral() -> Bool {
+        guard let idStr = UserDefaults.standard.string(forKey: lastPeripheralKey),
+              let id = UUID(uuidString: idStr) else { return false }
+        let known = central.retrievePeripherals(withIdentifiers: [id])
+        guard let p = known.first, p.state == .disconnected else { return false }
+
+        central.stopScan()
+        peripheral = p
+        p.delegate = self
+        phase = .connecting
+        blePhase = phase.rawValue
+        phaseDeadline = Date().addingTimeInterval(20)
+        state = "重连手表…"
+        lastConnectAttemptAt = Date()
+        logEvent("direct connect id=\(id.uuidString.prefix(8))")
+        central.connect(p, options: nil)
+        return true
     }
 
     /// 当前阶段失败：断开（如果有连接）→ 退避后重新扫描
@@ -150,6 +181,7 @@ final class BleAudioCentral: NSObject, ObservableObject {
         ctrl = nil
         collecting = false
         buffer = Data()
+        lastStatusRequestAt = Date(timeIntervalSince1970: 0)
         phase = .idle
         blePhase = phase.rawValue
     }
@@ -242,6 +274,18 @@ final class BleAudioCentral: NSObject, ObservableObject {
            let s = String(data: d, encoding: .utf8) {
             p.writeValue(s.data(using: .utf8)!, for: c, type: .withResponse)
         }
+    }
+
+    /// 让手表端彻底 stop + 重建 GATT/广播（手机端「手表不广播」时用）。
+    /// 注意：链路已经半死时这条写不进去，只能作为"还连着但行为异常"的修复入口。
+    func resetWatchLink() {
+        guard let p = peripheral, let c = ctrl else {
+            logEvent("reset_ble skipped: no link")
+            return
+        }
+        let json = "{\"t\":\"reset_ble\"}"
+        p.writeValue(json.data(using: .utf8)!, for: c, type: .withResponse)
+        logEvent("sent reset_ble")
     }
 
     /// 远程改手表设置：立即切片上传
@@ -410,6 +454,13 @@ extension BleAudioCentral: CBCentralManagerDelegate {
         guard hasSvc || name.contains("JARVIS") || name.contains("S58") else { return }
         guard peripheral.state == .disconnected else { return }
 
+        // 明确广播 connectable=false 的设备连了也只会等 20 秒超时，直接跳过。
+        let conn = (advertisementData[CBAdvertisementDataIsConnectable] as? Bool) ?? true
+        if !conn {
+            logEvent("skip non-connectable name=\(name)")
+            return
+        }
+
         // 同一设备 3 秒内只发起一次连接，避免重复 connect 把自己踢掉
         if let cur = self.peripheral, cur.identifier == peripheral.identifier,
            Date().timeIntervalSince(lastConnectAttemptAt) < 3 {
@@ -425,7 +476,6 @@ extension BleAudioCentral: CBCentralManagerDelegate {
         blePhase = phase.rawValue
         phaseDeadline = Date().addingTimeInterval(20)
         state = "连接手表…"
-        let conn = (advertisementData[CBAdvertisementDataIsConnectable] as? Bool) ?? false
         logEvent("didDiscover name=\(peripheral.name ?? "nil") id=\(peripheral.identifier.uuidString.prefix(8)) connectable=\(conn) -> connect")
         central.connect(peripheral, options: nil)
     }

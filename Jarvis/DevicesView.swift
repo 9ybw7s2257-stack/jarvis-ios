@@ -56,6 +56,9 @@ struct DevicesView: View {
                 DSSecondaryButton(title: "重置链路（连不上点这个）", icon: "arrow.triangle.2.circlepath") {
                     ble.resetLink()
                 }
+                DSSecondaryButton(title: "让手表重建广播", icon: "antenna.radiowaves.left.and.right") {
+                    ble.resetWatchLink()
+                }
                 todayCard
                 if inbox.todayCount > 0 {
                     transcriptCard
