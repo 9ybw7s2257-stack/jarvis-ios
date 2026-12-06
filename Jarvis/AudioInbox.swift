@@ -166,10 +166,17 @@ final class AudioInbox: ObservableObject, @unchecked Sendable {
 
     /// 手表语音问答：把问题发给服务器，答复通过 BLE 回给手表播报
     private func askWatch(question: String) {
-        let q = question.trimmingCharacters(in: .whitespacesAndNewlines)
+        var q = question.trimmingCharacters(in: .whitespacesAndNewlines)
+        // ASR 可能把唤醒词前面的一整段话都转进来：只取最后一个唤醒词之后的部分。
+        for wake in ["你好小贾", "你好，小贾", "小贾", "贾维斯"] {
+            if let r = q.range(of: wake, options: .backwards) {
+                q = String(q[r.upperBound...]).trimmingCharacters(in: .whitespacesAndNewlines)
+                break
+            }
+        }
         // 手机端本地回答：出门没有服务器时也能回应最常用的唤醒/时间/待办。
         // 这些答案不依赖 /v1/chat，蓝牙一通就能回给手表。
-        if q.isEmpty || q.contains("你好") || q.contains("小贾") || q.contains("贾维斯") {
+        if q.isEmpty || (q.count <= 8 && (q.contains("你好") || q.contains("小贾") || q.contains("贾维斯"))) {
             BleAudioCentral.shared.sendSay("我在")
             return
         }
@@ -187,7 +194,7 @@ final class AudioInbox: ObservableObject, @unchecked Sendable {
         guard let api else { return }
         Task {
             do {
-                let r = try await api.post("/v1/chat", json: ["text": question, "kind": "ask"], as: VoiceAskReply.self)
+                let r = try await api.post("/v1/chat", json: ["text": q, "kind": "ask"], as: VoiceAskReply.self)
                 let answer = (r.reply ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
                 BleAudioCentral.shared.sendSay(answer.isEmpty ? "我没听清" : String(answer.prefix(80)))
             } catch {
