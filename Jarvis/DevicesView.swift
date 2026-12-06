@@ -37,6 +37,13 @@ struct DevicesView: View {
                     onDisconnect: { ble.forceDisconnect() }
                 )
                 statusCard
+                if !inbox.lastUploadError.isEmpty {
+                    Text("补传失败：" + inbox.lastUploadError)
+                        .font(.system(size: 11))
+                        .foregroundStyle(.red)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(.horizontal, 4)
+                }
                 diagCard
                 if inbox.untranscribed > 0 || !inbox.retranscribeNote.isEmpty {
                     VStack(alignment: .leading, spacing: 8) {

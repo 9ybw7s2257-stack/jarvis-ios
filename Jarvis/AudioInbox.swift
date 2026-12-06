@@ -447,6 +447,7 @@ final class AudioInbox: ObservableObject, @unchecked Sendable {
         syncing = true
         Task {
             let failed = MutBox(false)
+            let firstError = MutBox("")
             for (idx, item) in todo.prefix(200).enumerated() {
                 await MainActor.run {
                     self.uploadNote = "补传中 \(idx + 1)/\(todo.count) 段…"
@@ -455,11 +456,13 @@ final class AudioInbox: ObservableObject, @unchecked Sendable {
                 iso.formatOptions = [.withInternetDateTime]
                 let body: [String: Any] = ["seq": item.seq, "text": item.text,
                                            "asr": "phone", "started_at": iso.string(from: item.at)]
-                if (try? await api.post("/v1/rec/segment/text", json: body, as: UploadAck.self)) != nil {
+                do {
+                    _ = try await api.post("/v1/rec/segment/text", json: body, as: UploadAck.self)
                     await MainActor.run { self.store.markUploaded(item.id) }
-                } else {
+                } catch {
                     // 单条失败不打断整批：继续下一条，最后统一安排重试
                     failed.v = true
+                    if firstError.v.isEmpty { firstError.v = error.localizedDescription }
                 }
                 try? await Task.sleep(nanoseconds: 250_000_000)
             }
@@ -467,6 +470,7 @@ final class AudioInbox: ObservableObject, @unchecked Sendable {
                 self.syncing = false
                 self.refreshCounts()
                 if failed.v {
+                    self.lastUploadError = firstError.v.isEmpty ? "部分文字同步失败" : firstError.v
                     self.uploadNote = "部分未传成功，30 秒后重试（剩 \(self.pending) 段）"
                 }
             }
