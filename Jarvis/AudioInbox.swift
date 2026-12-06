@@ -140,7 +140,18 @@ final class AudioInbox: ObservableObject, @unchecked Sendable {
         let tsAsk = meta[url]?.ts ?? 0
         if BleAudioCentral.shared.pendingVoiceTs == tsAsk {
             BleAudioCentral.shared.pendingVoiceTs = 0
-            askWatch(question: text)
+            // 问句先做一次服务器 ASR 复核：端侧 SenseVoice 容易把「现在几点」
+            // 听成「一线模式」之类。复核失败（出门没服务器）就回退端侧文字。
+            if looksSuspicious(text, fileURL: url) {
+                Task {
+                    let better = await serverRecheck(url: url, ts: tsAsk)
+                    await MainActor.run {
+                        self.askWatch(question: (better?.isEmpty == false ? better! : text))
+                    }
+                }
+            } else {
+                askWatch(question: text)
+            }
             return
         }
 
